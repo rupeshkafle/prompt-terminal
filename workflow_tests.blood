@@ -1,0 +1,57 @@
+/// Workflow manifest parsing and palette integration tests for `workflow.blood`.
+namespace prompt
+
+test "wf_parse_manifest accepts names, descriptions, and commands" {
+    let wf_res: Result<BtWorkflow, str> = wf_parse_manifest(
+        "name = \"Sync\"\ndescription = \"Fetch and push\"\ncommands = [\"git fetch --prune\", \"git push\"]\n",
+        "/tmp/sync.toml",
+    )
+    match move wf_res {
+        .Ok(wf) => {
+            assert wf.name == "Sync"
+            assert wf.description == "Fetch and push"
+            assert wf.commands.len() == 2u64
+            assert wf.commands[0u64] == "git fetch --prune"
+            assert wf.commands[1u64] == "git push"
+        },
+        .Err(msg) => assert false,
+    }
+}
+
+test "wf_parse_manifest defaults description to name" {
+    match move wf_parse_manifest("name = \"Lint\"\ncommands = [\"pnpm lint\"]\n", "/tmp/lint.toml") {
+        .Ok(wf) => assert wf.description == "Lint",
+        .Err(_) => assert false,
+    }
+}
+
+test "wf_parse_manifest rejects missing commands and control characters" {
+    assert wf_parse_manifest("name = \"Empty\"\n", "/tmp/empty.toml") is .Err(_)
+    assert wf_parse_manifest("name = \"Bad\"\ncommands = [\"echo \\u{001b}\"]\n", "/tmp/bad.toml") is .Err(_)
+}
+
+test "wf_append_palette_entries maps workflow index to RunWorkflow" {
+    let workflows: Vec<BtWorkflow> = Vec.new<BtWorkflow>()
+    workflows.push(BtWorkflow {
+        name: "Deploy",
+        description: "Deploy app",
+        commands: ["npm run build", "npm run deploy"],
+    })
+    let entries: Vec<BtPaletteEntry> = Vec.new<BtPaletteEntry>()
+    wf_append_palette_entries(mut entries, workflows.view_of())
+    assert entries.len() == 1u64
+    assert entries[0u64].title == "Deploy"
+    assert entries[0u64].category == "Workflow"
+    assert entries[0u64].action is BtAction.RunWorkflow(0u64)
+}
+
+test "wf_push_palette_text sends each command on its own line" {
+    let wf: BtWorkflow = BtWorkflow {
+        name: "Clean",
+        description: "Clean",
+        commands: ["rm -rf target", "cargo clean"],
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    wf_push_palette_text(mut out, wf)
+    assert out.into_str_lossy() == "rm -rf target\ncargo clean\n"
+}

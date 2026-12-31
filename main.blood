@@ -2069,6 +2069,7 @@ priv struct BtApp {
     cfg: BtConfig,
     cfg_store: BtConfigStore,
     keymap: BtKeymap,
+    workflows: Vec<BtWorkflow>,
     wins: Vec<BtWin>,
     focused_win_id: u64 = 0u64,
     next_win_id: u64 = 1u64,
@@ -2818,8 +2819,11 @@ priv fn bt_refresh_palette_entries_win(
     mut win: BtWin,
     platform: ui.terminal.HostPlatform,
     km: BtKeymap,
+    workflows: [BtWorkflow],
 ) {
-    win.model.palette_entries = km_palette_entries_for(platform, km)
+    let entries: Vec<BtPaletteEntry> = km_palette_entries_for(platform, km)
+    wf_append_palette_entries(mut entries, workflows)
+    win.model.palette_entries = move entries
     let query: str = match win.model.overlay {
         .Palette { query: q, .. } => q.clone(),
         _ => "",
@@ -2830,7 +2834,7 @@ priv fn bt_refresh_palette_entries_win(
 priv fn bt_refresh_palette_entries_all(mut app: BtApp) {
     let i: u64 = 0u64
     while i < app.wins.len() {
-        bt_refresh_palette_entries_win(mut app.wins[i], app.platform, app.keymap)
+        bt_refresh_palette_entries_win(mut app.wins[i], app.platform, app.keymap, app.workflows.view_of())
         i += 1u64
     }
 }
@@ -3467,6 +3471,7 @@ priv fn bt_open_window_result(
     let win_id: u64 = app.next_win_id
     app.next_win_id += 1u64
     let entries: Vec<BtPaletteEntry> = km_palette_entries_for(app.platform, app.keymap)
+    wf_append_palette_entries(mut entries, app.workflows.view_of())
     let filtered: Vec<u64> = km_filter_palette(entries.view_of(), "")
     let scene: ui.Scene<BtMsg> = ui.Scene.open<BtMsg>(1024u64, win_w, win_h)
     scene.prefer(.Instant)
@@ -4367,12 +4372,14 @@ priv fn bt_reload_config(
     }
 }
 
-priv fn bt_open_palette(mut win: BtWin, km: BtKeymap) needs { ui.WindowHost } {
+priv fn bt_open_palette(mut win: BtWin, km: BtKeymap, workflows: [BtWorkflow]) needs { ui.WindowHost } {
     if win.model.overlay is BtOverlay.Palette { .. } {
         win.model.overlay = BtOverlay.None
     } else {
         bt_clear_win_pointer_state(mut win)
-        win.model.palette_entries = km_palette_entries_for(win.model.platform, km)
+        let entries: Vec<BtPaletteEntry> = km_palette_entries_for(win.model.platform, km)
+        wf_append_palette_entries(mut entries, workflows)
+        win.model.palette_entries = move entries
         win.model.palette_filtered = km_filter_palette(win.model.palette_entries.view_of(), "")
         win.model.overlay = BtOverlay.Palette { query: "", selected: 0u64 }
     }
@@ -4709,7 +4716,7 @@ priv fn bt_exec_action(
         .OpenPalette => {
             if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
                 bt_clear_pending_clipboard_if_overlay(mut app, wi)
-                bt_open_palette(mut app.wins[wi], app.keymap)
+                bt_open_palette(mut app.wins[wi], app.keymap, app.workflows.view_of())
             }
         }
         .OpenFind => {
@@ -4758,6 +4765,22 @@ priv fn bt_exec_action(
                             let payload: std.bytes.Bytes = std.bytes.Bytes.new()
                             payload.push_str(app.keymap.send_texts[idx])
                             bt_send_pty_bytes(mut app, mux_id, move payload, mux)
+                        }
+                    }
+                }
+            }
+        }
+        .RunWorkflow(idx) => {
+            if idx < app.workflows.len() {
+                if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
+                    if ly_active_pane(app.wins[wi].model.ws) is .Some(pid) {
+                        if bt_find_pane_idx(app.wins[wi].model.panes.view_of(), pid) is .Some(pi) {
+                            let mux_id: u64 = app.wins[wi].model.panes[pi].mux_id
+                            let payload: std.bytes.Bytes = std.bytes.Bytes.new()
+                            wf_push_palette_text(mut payload, app.workflows[idx])
+                            if payload.len() > 0u64 {
+                                bt_send_pty_bytes(mut app, mux_id, move payload, mux)
+                            }
                         }
                     }
                 }
@@ -6686,6 +6709,18 @@ priv fn bt_run_app(parsed: DmArgs) -> u8
         .Some(d) => d.clone(),
         .None => "",
     }
+    let loaded_workflows: BtWorkflowLoad = if deterministic_shot || home.is_empty() {
+        BtWorkflowLoad { workflows: Vec.new<BtWorkflow>(), warnings: Vec.new<str>() }
+    } else {
+        match wf_workflows_dir() {
+            .Some(dir) => wf_load_dir(dir),
+            .None => BtWorkflowLoad { workflows: Vec.new<BtWorkflow>(), warnings: Vec.new<str>() },
+        }
+    }
+    let BtWorkflowLoad { workflows, warnings } = move loaded_workflows
+    for warning in move warnings {
+        cfg_store.warnings.push(warning)
+    }
     let app: BtApp = BtApp {
         is_demo,
         is_headless,
@@ -6701,6 +6736,7 @@ priv fn bt_run_app(parsed: DmArgs) -> u8
         cfg: move cfg,
         cfg_store: move cfg_store,
         keymap: move keymap,
+        workflows: move workflows,
         wins: Vec.new<BtWin>(),
         hotkey_raw: "",
         inline_locals: Vec.new<BtInlineLocal>(),

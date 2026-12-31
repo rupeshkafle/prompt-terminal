@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Fedora-orange?style=for-the-badge&logo=linux&logoColor=white" alt="Linux and Fedora" />
     <img src="https://img.shields.io/badge/Blood-0.0.28-informational?style=for-the-badge&labelColor=111&color=00A67E" alt="Blood 0.0.28" />
-    <img src="https://img.shields.io/badge/tests-162%2F162-brightgreen?style=for-the-badge" alt="162 of 162 tests pass" />
+    <img src="https://img.shields.io/badge/tests-167%2F167-brightgreen?style=for-the-badge" alt="167 of 167 tests pass" />
   </p>
   <p>
     <img src="https://img.shields.io/badge/UI-Wayland%20%7C%20X11%20fallback-blue?style=flat-square" alt="Wayland and X11" />
@@ -66,7 +66,7 @@ The UI is based on the official Blood `bterm` reference application and adapted 
 | Accessibility | Implemented | Scene rebuild, polite overlay announcements |
 | Remote PTY bridge | Implemented | `--ws`, auth env, insecure/private-IP flags |
 | Headless capture | Implemented | `--demo --headless-mode --screenshot` PNG output |
-| Custom workflows | In progress | Design documented in `docs/plugins.md` |
+| Custom workflows | Implemented | TOML manifests in `~/.config/prompt/workflows/*.toml`, palette-run commands |
 | RPM / AppImage releases | Planned | Release automation still needs packaging and signing policy |
 | Full macOS/Windows polish | Partial | Multi-platform code paths exist; Linux/Fedora is primary |
 
@@ -226,6 +226,43 @@ Supported key names include:
 - `quick_terminal_hotkey`
 - `keys`
 
+## Custom workflows
+
+Prompt loads workflow manifests from:
+
+```text
+~/.config/prompt/workflows/*.toml
+```
+
+or, if `XDG_CONFIG_HOME` is set:
+
+```text
+$XDG_CONFIG_HOME/prompt/workflows/*.toml
+```
+
+Example:
+
+```sh
+mkdir -p ~/.config/prompt/workflows
+cp examples/workflows/git-sync.toml ~/.config/prompt/workflows/
+```
+
+Then open the command palette with `Ctrl+Shift+S` and select `Git Sync`.
+
+Manifest format:
+
+```toml
+name = "Git Sync"
+description = "Fetch, rebase, and push the current branch"
+commands = [
+  "git fetch --prune",
+  "git pull --rebase",
+  "git push -u origin HEAD",
+]
+```
+
+Each command is sent to the focused pane followed by a newline. Commands must be single-line and free of control characters.
+
 ## Keyboard shortcuts
 
 Default shortcuts follow the modern terminal pattern. macOS uses `Cmd`, Linux/Windows use `Ctrl`.
@@ -260,6 +297,7 @@ config_io.blood  filesystem persistence, atomic writes, hot reload
 themes.blood     built-in theme catalog
 layout.blood     tabs, split tree, pane focus, zoom, resize math
 keymap.blood     key chord parsing, platform defaults, palette command source
+workflow.blood   TOML workflow manifests and palette integration
 chrome.blood     tab bar, pane chrome, palette, settings, confirm dialogs
 transport.blood  local PTY and remote WebSocket transport
 worker.blood     multiplexed PTY worker
@@ -279,7 +317,7 @@ blood test
 Current local result:
 
 ```text
-listed=0 picked=162 executed=162 passed=162 failed=0 skipped=0 refused=0
+listed=0 picked=167 executed=167 passed=167 failed=0 skipped=0 refused=0
 ```
 
 ## Development loop
@@ -314,7 +352,7 @@ gh run watch
 - [x] Clipboard and notifications
 - [x] Remote PTY WebSocket bridge
 - [x] CI: check, test, native build, CLI smoke
-- [ ] Custom workflow/plugin manifest loader
+- [x] Custom workflow/plugin manifest loader
 - [ ] Fedora `.rpm` package
 - [ ] AppImage release
 - [ ] Signed release policy

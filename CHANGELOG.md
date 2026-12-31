@@ -24,6 +24,7 @@ All notable changes to Prompt are documented here.
   - Kitty graphics
   - remote WebSocket PTY support
   - headless screenshot modes
+- TOML workflow manifests loaded into the command palette.
 
 ### Changed
 
@@ -34,5 +35,5 @@ All notable changes to Prompt are documented here.
 
 ### Known limitations
 
-- Custom workflow/plugin manifest loader is not complete.
 - Fedora `.rpm`, AppImage, signed release automation, and documentation site are not complete.
+- Workflows are sent as text and do not yet support per-step cwd/env/stdin/timeout/retry or confirmation.

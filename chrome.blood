@@ -1828,7 +1828,7 @@ priv fn ch_command_symbol(action: BtAction) -> str {
         .FontIncrease => "textformat.size.larger",
         .FontDecrease => "textformat.size.smaller",
         .FontReset => "textformat.size",
-        .Unbound | .OpenPalette | .SendText(_) => "command",
+        .Unbound | .OpenPalette | .SendText(_) | .RunWorkflow(_) => "command",
     }
 }
 
