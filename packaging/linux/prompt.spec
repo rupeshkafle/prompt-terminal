@@ -20,8 +20,8 @@ rm -rf %{buildroot}
 mkdir -p %{buildroot}%{_bindir} %{buildroot}%{_libdir}/prompt %{buildroot}%{_datadir}/applications %{buildroot}%{_datadir}/icons %{buildroot}%{_datadir}/metainfo %{buildroot}%{_docdir}/prompt-terminal
 cp -a %{prompt_stage}/usr/bin/prompt %{buildroot}%{_bindir}/prompt
 cp -a %{prompt_stage}/usr/lib/prompt/libwgpu_native.so %{buildroot}%{_libdir}/prompt/libwgpu_native.so
-cp -a %{prompt_stage}/usr/share/applications/prompt.desktop %{buildroot}%{_datadir}/applications/prompt.desktop
-cp -a %{prompt_stage}/usr/share/metainfo/prompt.appdata.xml %{buildroot}%{_datadir}/metainfo/prompt.appdata.xml
+cp -a %{prompt_stage}/usr/share/applications/com.rupeshkafle.Prompt.desktop %{buildroot}%{_datadir}/applications/com.rupeshkafle.Prompt.desktop
+cp -a %{prompt_stage}/usr/share/metainfo/com.rupeshkafle.Prompt.appdata.xml %{buildroot}%{_datadir}/metainfo/com.rupeshkafle.Prompt.appdata.xml
 cp -a %{prompt_stage}/usr/share/icons/hicolor %{buildroot}%{_datadir}/icons/hicolor
 cp -a %{prompt_stage}/usr/share/doc/prompt-terminal/. %{buildroot}%{_docdir}/prompt-terminal/
 
@@ -46,8 +46,8 @@ fi
 %defattr(-,root,root,-)
 %{_bindir}/prompt
 %{_libdir}/prompt/libwgpu_native.so
-%{_datadir}/applications/prompt.desktop
-%{_datadir}/metainfo/prompt.appdata.xml
+%{_datadir}/applications/com.rupeshkafle.Prompt.desktop
+%{_datadir}/metainfo/com.rupeshkafle.Prompt.appdata.xml
 %{_datadir}/icons/hicolor
 %license %{_docdir}/prompt-terminal/copyright
 %doc %{_docdir}/prompt-terminal/BLOOD-MIT.txt

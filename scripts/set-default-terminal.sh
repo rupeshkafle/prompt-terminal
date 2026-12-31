@@ -3,7 +3,7 @@
 set -eu
 
 ACTION="${1:---status}"
-PROMPT_DESKTOP="${PROMPT_DESKTOP:-$HOME/.local/share/applications/prompt.desktop}"
+PROMPT_DESKTOP="${PROMPT_DESKTOP:-$HOME/.local/share/applications/com.rupeshkafle.Prompt.desktop}"
 STATE_DIR="${STATE_DIR:-$HOME/.local/state/prompt}"
 STATE_FILE="$STATE_DIR/default-terminal.env"
 MIME='x-scheme-handler/terminal'
@@ -87,7 +87,7 @@ apply() {
   [ -f "$PROMPT_DESKTOP" ] || die 'Prompt desktop file not installed. Run scripts/install-linux.sh first.'
   detect_env
   backup_state
-  xdg-mime default prompt.desktop "$MIME"
+  xdg-mime default com.rupeshkafle.Prompt.desktop "$MIME"
   if [ "$DETECT_GNOME_SCHEMA" = 1 ]; then
     gsettings set org.gnome.desktop.default-applications.terminal exec "prompt"
     gsettings set org.gnome.desktop.default-applications.terminal exec-arg "--cmd"

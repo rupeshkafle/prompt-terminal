@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>prompt</id>
-  <launchable type="desktop-id">prompt.desktop</launchable>
+  <id>com.rupeshkafle.Prompt</id>
+  <launchable type="desktop-id">com.rupeshkafle.Prompt.desktop</launchable>
   <name>Prompt</name>
   <summary>Warp-inspired native terminal built with Blood</summary>
   <developer id="com.rupeshkafle">

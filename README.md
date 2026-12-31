@@ -429,6 +429,7 @@ gh run watch
 - [x] Fedora `.rpm` package workflow
 - [x] Debian `.deb` package workflow
 - [x] AppImage workflow
+- [x] AppStream metadata for app-center discoverability
 - [x] Signed release policy
 - [x] GitHub Release upload automation
 - [ ] End-user documentation site

@@ -58,9 +58,9 @@ mkdir -p "$bin" "$runtime" "$share/applications" "$share/icons/hicolor" "$share/
 
 install -m755 "$binary" "$bin/prompt"
 install -m644 "$wgpu_lib" "$runtime/libwgpu_native.so"
-sed 's|^Exec=prompt$|Exec=prompt|' "$repo_root/packaging/linux/prompt.desktop" > "$share/applications/prompt.desktop"
+sed 's|^Exec=prompt$|Exec=prompt|' "$repo_root/packaging/linux/com.rupeshkafle.Prompt.desktop" > "$share/applications/com.rupeshkafle.Prompt.desktop"
 cp -Rf "$repo_root/packaging/linux/icons/hicolor/." "$share/icons/hicolor"
-install -m644 "$repo_root/packaging/linux/prompt.appdata.xml" "$share/metainfo/prompt.appdata.xml"
+install -m644 "$repo_root/packaging/linux/com.rupeshkafle.Prompt.appdata.xml" "$share/metainfo/com.rupeshkafle.Prompt.appdata.xml"
 mkdir -p "$stage/usr/share/doc/prompt-terminal"
 install -m644 "$repo_root/LICENSE" "$stage/usr/share/doc/prompt-terminal/copyright"
 install -m644 "$repo_root/LICENSES/BLOOD-MIT.txt" "$stage/usr/share/doc/prompt-terminal/BLOOD-MIT.txt"
@@ -124,7 +124,7 @@ exec "$here/usr/bin/prompt" "$@"
 EOF
   chmod +x "$appdir/AppRun"
   cp "$repo_root/packaging/linux/icons/hicolor/256x256/apps/prompt.png" "$appdir/.DirIcon"
-  cp "$repo_root/packaging/linux/prompt.desktop" "$appdir/prompt.desktop"
+  cp "$repo_root/packaging/linux/com.rupeshkafle.Prompt.desktop" "$appdir/com.rupeshkafle.Prompt.desktop"
   ARCH=x86_64 appimagetool "$appdir" "$out/prompt-$version-x86_64.AppImage"
 }
 

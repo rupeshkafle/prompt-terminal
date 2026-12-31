@@ -31,7 +31,7 @@ All notable changes to Prompt are documented here.
 - UI/UX design plan in `docs/ui-ux-design.md`.
 - Linux desktop integration:
   - generated prompt icon set
-  - `prompt.desktop` application entry
+  - `com.rupeshkafle.Prompt.desktop` application entry
   - user/system install script
   - default-terminal status/apply/revert helper
 - Linux packaging and signed release automation:
