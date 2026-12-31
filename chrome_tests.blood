@@ -840,6 +840,19 @@ test "command palette button shows once in a wide bar and hides below the compac
     }
 }
 
+test "wide chrome exposes a fullscreen action button" {
+    let actions_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar").child("bt_bar_actions")
+    let m = cht_model()
+    m.top_inset = BT_TABBAR_H_PT
+    m.win_w = BAR_COMPACT_WIDTH_PT
+    let (scene, _) = open_scene(m, 128, .Dark)
+    defer scene.close()
+    let .Some(fullscreen) = scene.rect_of(actions_id.child("toggle_fullscreen")) else { assert false; return }
+    click_center(mut scene, mut m, fullscreen)
+    assert m.pending_msgs.len() == 1
+    assert m.pending_msgs[0] == .ToggleFullscreenWindow
+}
+
 test "a bar too narrow for its title drops it and keeps the actions on screen" {
     let m = cht_model()
     m.top_inset = BT_TABBAR_H_PT
