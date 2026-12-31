@@ -115,7 +115,7 @@ jobs:
           done
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2.0.2
+        uses: actions/attest-build-provenance@v3
         with:
           subject-path: |
             release/prompt-terminal-*.rpm
