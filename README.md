@@ -150,6 +150,44 @@ Make sure `~/.local/bin` is in `PATH`, then run:
 prompt
 ```
 
+### Install as a desktop app
+
+This installs the app icon, GNOME application entry, and icon cache entries:
+
+```sh
+scripts/install-linux.sh
+```
+
+After that, Prompt should appear in GNOME app search. If GNOME Shell does not refresh immediately, log out and back in.
+
+### Use Prompt as the default terminal
+
+Check the detected OS, desktop session, and current terminal:
+
+```sh
+scripts/set-default-terminal.sh --status
+```
+
+Apply Prompt as the user's default terminal:
+
+```sh
+scripts/set-default-terminal.sh --apply
+```
+
+Restore the previous default:
+
+```sh
+scripts/set-default-terminal.sh --revert
+```
+
+The script detects:
+
+- OS from `/etc/os-release`
+- desktop session from `XDG_CURRENT_DESKTOP`
+- display server from `WAYLAND_DISPLAY` / `DISPLAY`
+- MIME default for `x-scheme-handler/terminal`
+- GNOME default terminal GSettings when present
+
 ## CLI
 
 ```text
@@ -373,6 +411,7 @@ gh run watch
 - [x] Remote PTY WebSocket bridge
 - [x] CI: check, test, native build, CLI smoke
 - [x] Custom workflow/plugin manifest loader
+- [x] Fedora desktop integration: icon, app search entry, default-terminal switch
 - [ ] Fedora `.rpm` package
 - [ ] AppImage release
 - [ ] Signed release policy

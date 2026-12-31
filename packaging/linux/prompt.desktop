@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Prompt
+GenericName=Terminal
+Comment=Warp-inspired terminal built with Blood
+Exec=prompt
+Icon=prompt
+Terminal=false
+Type=Application
+Categories=TerminalEmulator;Development;
+Keywords=terminal;shell;prompt;pty;blood;warp;linux;
+StartupNotify=true
+StartupWMClass=prompt

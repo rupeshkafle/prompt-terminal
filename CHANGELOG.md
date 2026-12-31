@@ -29,6 +29,11 @@ All notable changes to Prompt are documented here.
 - In-window fullscreen command button and titlebar double-click toggle.
 - ASCII-safe Linux icon fallbacks to avoid missing SF Symbol glyphs.
 - UI/UX design plan in `docs/ui-ux-design.md`.
+- Linux desktop integration:
+  - generated prompt icon set
+  - `prompt.desktop` application entry
+  - user/system install script
+  - default-terminal status/apply/revert helper
 
 ### Changed
 
