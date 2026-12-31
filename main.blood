@@ -2047,6 +2047,10 @@ priv struct BtWin {
     input_dirty: bool = false,
     has_presented: bool = false,
     last_present_ns: u64 = 0u64,
+    last_bar_click_ns: u64 = 0u64,
+    last_bar_click_x: f32 = 0.0,
+    last_bar_click_y: f32 = 0.0,
+    is_fullscreen: bool = false,
     priv tb_synced: bool = false,
     priv last_tb_h: f32 = 0.0,
     priv last_tb_rects: Vec<f32> = [],
@@ -5014,6 +5018,7 @@ priv fn bt_handle_msg(
             }
         }
         .ReloadConfig => bt_reload_config(mut app, win_id, mux, now_ns, true),
+        .ToggleFullscreenWindow => bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns),
         .PalettePick(row_idx) => {
             let picked: Option<(BtAction, Option<u64>)> = if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
                 if row_idx < app.wins[wi].model.palette_filtered.len() {
@@ -5303,6 +5308,60 @@ priv fn bt_forward_ev_to_pane(
             bt_dispatch_pane_actions(mut app, win_id, pane_id, mut actions, mux, now_ns, true, true)
         }
     }
+}
+
+priv const BT_DOUBLE_CLICK_NS: u64 = 500_000_000u64
+priv const BT_DOUBLE_CLICK_RADIUS_PT: f32 = 8.0
+
+priv fn bt_bar_contains(rect_opt: Option<ui.Rect>, px: f32, py: f32) -> bool {
+    match rect_opt {
+        .Some(r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h,
+        .None => false,
+    }
+}
+
+priv fn bt_bar_click_is_chrome_control(win: BtWin, px: f32, py: f32) -> bool {
+    let bar_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar")
+    bt_bar_contains(win.scene.rect_of(bar_id.child("bt_bar_actions")), px, py)
+        || bt_bar_contains(win.scene.rect_of(bar_id.child("bt_tabs")), px, py)
+        || bt_bar_contains(win.scene.rect_of(bar_id.child("bt_title")), px, py)
+}
+
+priv fn bt_toggle_fullscreen_window(
+    mut app: BtApp,
+    win_id: u64,
+    mux: view BtMux,
+    now_ns: u64,
+) needs { ui.WindowHost, ui.desktop.Host, pty.PtySys, std.os.Libc, std.Log } {
+    let .Some(wi) = bt_find_win_idx(app.wins.view_of(), win_id) else { return }
+    ui.engine.Backend.fullscreen(mut app.wins[wi].sh)
+    app.wins[wi].is_fullscreen = !app.wins[wi].is_fullscreen
+    app.wins[wi].model.is_fullscreen = app.wins[wi].is_fullscreen
+    app.wins[wi].model.dirty = true
+    bt_set_toast(mut app, win_id, if app.wins[wi].is_fullscreen { "Fullscreen" } else { "Windowed" }, now_ns)
+    bt_sync_window_layout(mut app, win_id, mux, now_ns, false)
+}
+
+priv fn bt_note_bar_double_click(
+    mut win: BtWin,
+    px: f32,
+    py: f32,
+    now_ns: u64,
+) -> bool {
+    let dx: f32 = win.last_bar_click_x - px
+    let dy: f32 = win.last_bar_click_y - py
+    let near: bool = std.f32.abs(dx) <= BT_DOUBLE_CLICK_RADIUS_PT
+        && std.f32.abs(dy) <= BT_DOUBLE_CLICK_RADIUS_PT
+    let age: u64 = now_ns.saturating_sub(win.last_bar_click_ns)
+    let is_double: bool = win.last_bar_click_ns > 0u64 && age > 0u64 && age <= BT_DOUBLE_CLICK_NS && near
+    if is_double {
+        win.last_bar_click_ns = 0u64
+    } else {
+        win.last_bar_click_ns = now_ns
+        win.last_bar_click_x = px
+        win.last_bar_click_y = py
+    }
+    is_double
 }
 
 priv fn bt_handle_overlay_event(
@@ -5729,6 +5788,12 @@ priv fn bt_handle_host_event(
                 return true
             }
             app.wins[wi].chrome_buttons_down = app.wins[wi].chrome_buttons_down & inv_bit
+            if is_left && !bt_bar_click_is_chrome_control(app.wins[wi], px, py) {
+                if bt_note_bar_double_click(mut app.wins[wi], px, py, now_ns) {
+                    bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns)
+                    return true
+                }
+            }
             app.wins[wi].bar_press_active = true
             app.wins[wi].last_ptr_in_bar = true
             let _ = bt_scene_input(mut app.wins[wi], ev, px, py)

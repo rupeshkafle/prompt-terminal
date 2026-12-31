@@ -360,8 +360,8 @@ test "chrome bar buttons expose accessible labels and long paths/errors keep tra
     let (bnodes, bbytes) = cht_pack_a11y(mb)
     let bspoken = std.text.from_utf8_slice(bbytes.view_of()) ?? ""
     assert count_button_label(bnodes.view_of(), bbytes.view_of(), "New Tab") == 1
-    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Command Palette") == 1
-    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Open Settings") == 1
+    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Open Command Menu") == 1
+    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Fullscreen") == 1
     assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Close Tab") == 1
     assert cht_has_selectable_button(bnodes.view_of(), bbytes.view_of(), "Tab 1", false)
     assert cht_has_selectable_button(bnodes.view_of(), bbytes.view_of(), "Tab 2", true)
@@ -768,7 +768,7 @@ test "tab strip overflow windows around the active tab with chevron buttons and 
     let (want_prev, want_next) = if std.os.target() is .MacOs | .Windows {
         ("chevron.left", "chevron.right")
     } else {
-        ("‹", "›")
+        ("<", ">")
     }
     assert node_text_equals(scene, prev_id.child("button").child("ic"), want_prev)
     assert node_text_equals(scene, next_id.child("button").child("ic"), want_next)
@@ -818,16 +818,19 @@ test "command palette button shows once in a wide bar and hides below the compac
         m.win_w = widths[i]
         let (scene, _) = open_scene(m, 128, .Dark)
         defer scene.close()
-        assert count_buttons(scene, "New Tab") == 1
-        assert count_buttons(scene, "Command Palette") == (if wide { 1u64 } else { 0u64 })
-        assert count_buttons(scene, "Open Settings") == (if wide { 1u64 } else { 0u64 })
+        assert count_buttons(scene, "New Tab") == (if wide { 1u64 } else { 0u64 })
+        assert count_buttons(scene, "Open Command Menu") == 1
+        assert count_buttons(scene, "Fullscreen") == (if wide { 1u64 } else { 0u64 })
 
         let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
         assert actions.w == (if wide { 96.0 } else { 32.0 })
         assert actions.x + actions.w == m.win_w - CH_BAR_PAD_PT
         let button = scene.rect_of(actions_id.child("command_palette"))
         if !wide {
-            assert button is .None
+            let .Some(compact_button) = button else { assert false; return }
+            click_center(mut scene, mut m, compact_button)
+            assert m.pending_msgs.len() == 1
+            assert m.pending_msgs[0] == .OpenPalette
             continue
         }
         let .Some(at) = button else { assert false; return }

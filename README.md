@@ -48,15 +48,21 @@ The UI is based on the official Blood `bterm` reference application and adapted 
 
 ## UI controls
 
-Prompt always shows a top chrome bar on Linux and Windows. The bar contains the active tab/title and the action cluster:
+Prompt shows a visible top chrome bar in normal and quick windows. The bar contains the tab/title area and a compact action capsule:
 
 - `+` — New Tab
-- command icon — Command Palette
-- gear icon — Settings
+- `...` — Command Menu
+- `[]` — toggle Fullscreen
 
-At narrow window widths, the palette and gear icons collapse and only the most essential control remains. The command palette still contains all commands, themes, tabs, splits, settings, and loaded workflows.
+Double-click the titlebar/tab bar to toggle fullscreen.
 
-On macOS the system menu bar can carry native application/window actions; Prompt also keeps the same in-window command palette and titlebar actions.
+At window widths below 520 pt, the capsule collapses to the command menu. Settings, tabs, splits, themes, find, clipboard actions, and workflow commands live in the command menu.
+
+The Linux fallback icons deliberately use ASCII/text labels (`+`, `...`, `[]`) instead of SF Symbols or uncommon Unicode glyphs. This avoids missing-glyph boxes when Fedora font packages do not contain symbol glyphs. See `docs/ui-ux-design.md` for the full UI/UX plan.
+
+On macOS the system menu bar can carry native application/window actions; Prompt also keeps the same in-window command menu and titlebar actions.
+
+Native XDG maximize/minimize is not exposed through Blood's public window API yet. The current fullscreen control is the reliable cross-backend behavior. Native maximize/minimize buttons should be added once the window host reports and controls those states.
 
 ## Features
 
@@ -362,6 +368,8 @@ gh run watch
 - [x] Configuration hot reload
 - [x] Shell integration
 - [x] Clipboard and notifications
+- [x] Titlebar double-click fullscreen
+- [x] In-window fullscreen toggle
 - [x] Remote PTY WebSocket bridge
 - [x] CI: check, test, native build, CLI smoke
 - [x] Custom workflow/plugin manifest loader

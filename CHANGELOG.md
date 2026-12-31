@@ -26,6 +26,9 @@ All notable changes to Prompt are documented here.
   - headless screenshot modes
 - TOML workflow manifests loaded into the command palette.
 - Always-visible top chrome bar in normal and quick windows.
+- In-window fullscreen command button and titlebar double-click toggle.
+- ASCII-safe Linux icon fallbacks to avoid missing SF Symbol glyphs.
+- UI/UX design plan in `docs/ui-ux-design.md`.
 
 ### Changed
 
