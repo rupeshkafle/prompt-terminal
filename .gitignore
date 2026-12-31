@@ -10,3 +10,10 @@
 /blood-clang-resource/
 /blood-sysroot/
 /target/
+/scripts/clang-usr-resource.sh
+/scripts/native-clang
+/scripts/ld-crt-wrapper.sh
+/scripts/ld-lld-crt-wrapper.sh
+/scripts/ld-lld-sysroot.sh
+/scripts/blood-clang-resource.sh
+

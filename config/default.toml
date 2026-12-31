@@ -1,0 +1,5 @@
+shell = "/bin/bash"
+theme = "dark"
+cols = 80
+rows = 24
+scrollback = 10000

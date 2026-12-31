@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            curl \
+            libdbus-1-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libharfbuzz-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxkbcommon-dev \
+            libxcb-randr0-dev \
+            libxcb1-dev \
+            pkg-config \
+            unzip
+
+      - name: Install Blood
+        run: curl -fsSL https://blood-lang.org/install.sh | sh
+
+      - name: Add Blood to PATH
+        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Install wgpu-native v29
+        run: |
+          curl -L -o /tmp/wgpu.zip \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          sudo unzip -d /usr/local /tmp/wgpu.zip
+          sudo ldconfig
+
+      - name: Check
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood check
+
+      - name: Test
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood test
+
+      - name: Build
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood build -o prompt
+
+      - name: Smoke CLI
+        run: ./prompt --help
