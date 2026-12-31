@@ -8,15 +8,31 @@ All notable changes to Prompt are documented here.
 
 - Phase 1 native terminal prototype written in Blood.
 - Local PTY session launch and shell rendering through `ui.terminal`.
-- CLI options: `--help`, `--version`, `--theme`, `--cols`, `--rows`, `--scrollback`, and `-- command args`.
+- CLI options for demo, remote PTY, commands, directory, config path, theme overrides, grid size, screenshots, version, and help.
 - TOML config loading from `~/.config/prompt/config.toml`.
-- CI workflow for Linux build/test.
-- Project documentation: README, CONTRIBUTING, SECURITY, VENDOR.
+- CI workflow for Linux check/test/native build/CLI smoke.
+- Project documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, attribution.
+- Forked/adapted from Blood's official `bterm` reference application:
+  - tabs
+  - split panes
+  - command palette
+  - settings modal
+  - 42-theme catalog
+  - shell integration
+  - clipboard policy
+  - desktop notifications
+  - Kitty graphics
+  - remote WebSocket PTY support
+  - headless screenshot modes
 
 ### Changed
 
-- Vendored `ui.terminal` with a local Kitty transfer FFI stub for sandboxed builds.
+- Package namespace changed from `bterm` to `prompt`.
+- Product, config path, version string, branding, and docs changed to Prompt.
+- Tests updated to pass under Prompt naming.
+- Removed the temporary vendored `ui.terminal` stub approach in favor of official Blood packages.
 
 ### Known limitations
 
-- Tabs, splits, command palette, plugin manifest loading, full theming, shell integration, and packaging are not complete.
+- Custom workflow/plugin manifest loader is not complete.
+- Fedora `.rpm`, AppImage, signed release automation, and documentation site are not complete.

@@ -1,11 +1,51 @@
+/// Standalone interactive terminal application (`prompt.main`, `namespace prompt`) hosting
+/// `pkg/ui/terminal` in a native `pkg/ui` window with `pkg/ui/desktop` link opening.
 Package {
     name: "prompt"
     version: "0.1.0"
+    src: "."
     entry: "prompt.main"
-    ffi: Ffi {}
-    deps: [Dep { name: "toml", source: .Blood, allow_ffi: true }, Dep { name: "ui.tokens", source: .Blood }, Dep { name: "vt", source: .Blood }, Dep { name: "ansi", source: .Blood }, Dep { name: "fuzzy", source: .Blood }, Dep { name: "pty", source: .Blood, allow_ffi: true }, Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }, Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "prompt-ui-terminal", source: .Path { path: "vendor/ui.terminal" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }]
+    windows: Windows {
+        icon: "assets/prompt.ico"
+        product: "Prompt Terminal"
+        description: "Prompt Terminal"
+        company: "Rupesh Kafle"
+        copyright: "Copyright (c) 2026 Rupesh Kafle"
+    }
+    deps: [
+        Dep { name: "ui.terminal", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+        Dep { name: "vt", source: .Blood }
+        Dep { name: "pty", source: .Blood, allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "log", source: .Blood, caps: [.Clock, .Env, .Fs, .Stdio] }
+        Dep { name: "toml", source: .Blood }
+    ]
     grants: [
         Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] },
         Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] },
     ]
+    // No C sources of its own: FFI layers come from `pkg/ui/terminal`, `pkg/ui`, `pkg/ui/desktop`,
+    // `pkg/pty`, and `std.os.Libc`. `blood_ui_post_event` is bound via a `shareable` service in
+    // `main.blood` so the background PTY worker can wake `Window.poll` without sharing `WindowHost`.
+    // On Windows, `prompt` links as a GUI-subsystem binary (no stray console window), configures the
+    // unified titlebar hit-test cutouts via `blood_win_*`, and attaches to the parent console only
+    // for CLI output (`--help`, `--version`, parse/startup errors, and `--screenshot`).
+    ffi: Ffi {
+        symbols: [
+            "blood_ui_post_event",
+            "blood_win_hwnd_for_host",
+            "blood_win_set_titlebar",
+            "AttachConsole",
+            "GetStdHandle",
+            "SetStdHandle",
+        ]
+        windows: Link {
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
 }
