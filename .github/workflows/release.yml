@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  BLOOD_TOOLCHAIN: 0.0.28
+
+jobs:
+  linux-packages:
+    name: Build Linux packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            curl \
+            dpkg \
+            libdbus-1-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libharfbuzz-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxkbcommon-dev \
+            libxcb-randr0-dev \
+            libxcb1-dev \
+            patchelf \
+            pkg-config \
+            rpm \
+            unzip
+
+      - name: Install Blood
+        run: curl -fsSL https://blood-lang.org/install.sh | sh
+
+      - name: Add Blood to PATH
+        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Select pinned Blood toolchain
+        run: |
+          blood toolchain install 0.0.28
+          blood toolchain default 0.0.28
+          blood --version
+
+      - name: Install wgpu-native v29
+        run: |
+          curl -L -o /tmp/wgpu.zip \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          sudo unzip -d /usr/local /tmp/wgpu.zip
+          sudo ldconfig
+
+      - name: Install appimagetool
+        run: |
+          curl -L -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          sudo install -m755 /tmp/appimagetool /usr/local/bin/appimagetool
+
+      - name: Check
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood check
+
+      - name: Test
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood test
+
+      - name: Build
+        env:
+          BLOOD_CC: ${{ github.workspace }}/scripts/wgpu-clang
+        run: blood build -o target/prompt
+
+      - name: Build RPM, DEB, and AppImage
+        run: |
+          chmod +x scripts/package-linux.sh
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
+            scripts/package-linux.sh --version "${{ steps.version.outputs.version }}" --format all
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p release
+          cp dist/rpmbuild/RPMS/x86_64/prompt-terminal-*.rpm release/
+          cp dist/prompt-terminal_*_amd64.deb release/
+          cp dist/prompt-*-x86_64.AppImage release/
+
+      - name: Generate checksums
+        working-directory: release
+        run: sha256sum prompt-terminal-*.rpm prompt-terminal_*_amd64.deb prompt-*-x86_64.AppImage > SHA256SUMS
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3.9.2
+
+      - name: Cosign sign artifacts
+        working-directory: release
+        run: |
+          for artifact in prompt-terminal-*.rpm prompt-terminal_*_amd64.deb prompt-*-x86_64.AppImage; do
+            cosign sign-blob --yes --bundle "$artifact.sig" "$artifact"
+          done
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2.0.2
+        with:
+          subject-path: |
+            release/prompt-terminal-*.rpm
+            release/prompt-terminal_*_amd64.deb
+            release/prompt-*-x86_64.AppImage
+            release/SHA256SUMS
+
+      - name: Upload GitHub release
+        uses: softprops/action-gh-release@v2.3.1
+        with:
+          files: release/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body_path: packaging/release-notes.md

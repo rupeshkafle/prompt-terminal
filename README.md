@@ -85,7 +85,7 @@ Native XDG maximize/minimize is not exposed through Blood's public window API ye
 | Remote PTY bridge | Implemented | `--ws`, auth env, insecure/private-IP flags |
 | Headless capture | Implemented | `--demo --headless-mode --screenshot` PNG output |
 | Custom workflows | Implemented | TOML manifests in `~/.config/prompt/workflows/*.toml`, palette-run commands |
-| RPM / AppImage releases | Planned | Release automation still needs packaging and signing policy |
+| RPM / DEB / AppImage releases | Implemented | Tagged GitHub releases build and publish signed Linux packages |
 | Full macOS/Windows polish | Partial | Multi-platform code paths exist; Linux/Fedora is primary |
 
 ## Quick start on Fedora
@@ -376,6 +376,20 @@ Current local result:
 listed=0 picked=167 executed=167 passed=167 failed=0 skipped=0 refused=0
 ```
 
+## Releases
+
+Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`.
+
+The release job builds the native binary, then creates:
+
+- `prompt-terminal-<version>-1.<dist>.x86_64.rpm`
+- `prompt-terminal_<version>_amd64.deb`
+- `prompt-<version>-x86_64.AppImage`
+- `SHA256SUMS`
+- one `.sig` Sigstore bundle per binary artifact
+
+See `RELEASING.md` for the signing and verification policy.
+
 ## Development loop
 
 ```sh
@@ -412,9 +426,11 @@ gh run watch
 - [x] CI: check, test, native build, CLI smoke
 - [x] Custom workflow/plugin manifest loader
 - [x] Fedora desktop integration: icon, app search entry, default-terminal switch
-- [ ] Fedora `.rpm` package
-- [ ] AppImage release
-- [ ] Signed release policy
+- [x] Fedora `.rpm` package workflow
+- [x] Debian `.deb` package workflow
+- [x] AppImage workflow
+- [x] Signed release policy
+- [x] GitHub Release upload automation
 - [ ] End-user documentation site
 
 ## Security

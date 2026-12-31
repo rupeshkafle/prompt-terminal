@@ -34,6 +34,14 @@ All notable changes to Prompt are documented here.
   - `prompt.desktop` application entry
   - user/system install script
   - default-terminal status/apply/revert helper
+- Linux packaging and signed release automation:
+  - RPM spec
+  - DEB builder
+  - AppImage builder
+  - GitHub Release workflow
+  - Sigstore blob signing
+  - build provenance attestation
+  - release policy in `RELEASING.md`
 
 ### Changed
 
