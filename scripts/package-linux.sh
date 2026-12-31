@@ -54,7 +54,7 @@ runtime="$stage/usr/lib/prompt"
 bin="$stage/usr/bin"
 share="$stage/usr/share"
 rm -rf "$stage"
-mkdir -p "$bin" "$runtime" "$share/applications"
+mkdir -p "$bin" "$runtime" "$share/applications" "$share/icons/hicolor"
 
 install -m755 "$binary" "$bin/prompt"
 install -m644 "$wgpu_lib" "$runtime/libwgpu_native.so"
