@@ -25,6 +25,7 @@ All notable changes to Prompt are documented here.
   - remote WebSocket PTY support
   - headless screenshot modes
 - TOML workflow manifests loaded into the command palette.
+- Always-visible top chrome bar in normal and quick windows.
 
 ### Changed
 

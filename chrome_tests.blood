@@ -152,13 +152,13 @@ test "chrome setting readouts round, clamp and group values" {
     assert ch_fmt_u64(18_446_744_073_709_551_615u64) == "18,446,744,073,709,551,615"
 }
 
-test "chrome height respects the inset, tab count and quick terminal" {
+test "chrome height keeps controls available in normal and quick windows" {
     let m = cht_model()
-    assert bt_chrome_bar_height(m) == 0.0
+    assert bt_chrome_bar_height(m) == 52.0
     m.top_inset = 32.0
     assert bt_chrome_bar_height(m) == 52.0
     m.is_quick = true
-    assert bt_chrome_bar_height(m) == 0.0
+    assert bt_chrome_bar_height(m) == 40.0
     assert ly_new_tab(mut m.ws) is .Some(_)
     assert bt_chrome_bar_height(m) == 40.0
     m.is_quick = false
@@ -647,7 +647,7 @@ test "OSC 9;4 progress and OSC 22 pointer shape helpers and tab progress renderi
         assert m.pending_msgs[1] == .SelectTab(1)
     }
 
-    // Single-tab progress renders a 2 pt strip both without and with an integrated titlebar.
+    // Single-tab progress renders inside the always-visible integrated titlebar.
     {
         let (ws1, sp0) = ly_workspace_new()
         let m1 = cht_model()
@@ -658,9 +658,9 @@ test "OSC 9;4 progress and OSC 22 pointer shape helpers and tab progress renderi
         m1.panes.push(move se0)
         let (scene, _) = open_scene(m1, 256, .Dark)
         defer scene.close()
-        let top_prog_id = main_id.child("bt_ws_stack").child("bt_top_prog")
-        let .Some(top_prog) = scene.rect_of(top_prog_id) else { assert false; return }
-        let .Some(top_fill) = scene.rect_of(top_prog_id.child("fill")) else { assert false; return }
+        let bar_prog_id = bar_wrap_id.child("bt_bar_bottom").child("bt_bar_prog")
+        let .Some(top_prog) = scene.rect_of(bar_prog_id) else { assert false; return }
+        let .Some(top_fill) = scene.rect_of(bar_prog_id.child("fill")) else { assert false; return }
         assert top_prog.h == PROGRESS_BAR_HEIGHT_PT
         assert top_fill.w == m1.win_w * 0.75
     }
@@ -1039,8 +1039,9 @@ test "a translucent split paints the ground on both sides when both of its nodes
     defer scene.close()
     let .Some(first) = scene.rect_of(split_id.child("missing_first")) else { assert false; return }
     let .Some(second) = scene.rect_of(split_id.child("missing_second")) else { assert false; return }
-    assert first == ui.Rect.new(0.0, 0.0, 400.0, m.win_h)
-    assert second == ui.Rect.new(401.0, 0.0, 400.0, m.win_h)
+    let bar_h = bt_chrome_bar_height(m)
+    assert first == ui.Rect.new(0.0, bar_h, 400.0, m.win_h - bar_h)
+    assert second == ui.Rect.new(401.0, bar_h, 400.0, m.win_h - bar_h)
     assert fill_alpha_at(shell, first) == 0.5
     assert fill_alpha_at(shell, second) == 0.5
 }

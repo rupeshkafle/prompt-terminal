@@ -289,13 +289,11 @@ priv fn ch_overlay_top_pad(m: BtWinModel) -> f32 {
 /// Returns the logical height in points of the top titlebar / tab bar for `m`.
 priv fn bt_chrome_bar_height(m: BtWinModel) -> f32 {
     if m.is_quick {
-        if m.ws.tabs.len() > 1u64 { CH_QUICK_TABBAR_H_PT } else { 0.0 }
+        CH_QUICK_TABBAR_H_PT
     } else if ch_has_right_caption(m) {
         BT_WIN_TABBAR_H_PT
-    } else if m.top_inset > 0.0 || m.ws.tabs.len() > 1u64 {
-        BT_TABBAR_H_PT
     } else {
-        0.0
+        BT_TABBAR_H_PT
     }
 }
 

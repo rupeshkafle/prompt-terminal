@@ -46,6 +46,18 @@ The UI is based on the official Blood `bterm` reference application and adapted 
   </tr>
 </table>
 
+## UI controls
+
+Prompt always shows a top chrome bar on Linux and Windows. The bar contains the active tab/title and the action cluster:
+
+- `+` — New Tab
+- command icon — Command Palette
+- gear icon — Settings
+
+At narrow window widths, the palette and gear icons collapse and only the most essential control remains. The command palette still contains all commands, themes, tabs, splits, settings, and loaded workflows.
+
+On macOS the system menu bar can carry native application/window actions; Prompt also keeps the same in-window command palette and titlebar actions.
+
 ## Features
 
 | Area | Status | What Prompt does today |
