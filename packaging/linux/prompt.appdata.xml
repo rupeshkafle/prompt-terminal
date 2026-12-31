@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>prompt</id>
+  <launchable type="desktop-id">prompt.desktop</launchable>
+  <name>Prompt</name>
+  <summary>Warp-inspired native terminal built with Blood</summary>
+  <developer id="com.rupeshkafle">
+    <name>Rupesh Kafle</name>
+  </developer>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/rupeshkafle/prompt-terminal</url>
+  <url type="bugtracker">https://github.com/rupeshkafle/prompt-terminal/issues</url>
+  <content_rating type="oars-1.1" />
+  <description>
+    <p>
+      Prompt is a native Linux terminal prototype with PTY sessions, tabs, split panes,
+      a command menu, themes, settings, shell integration, desktop notifications, and
+      workflow manifests.
+    </p>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Prompt terminal chrome and action capsule</caption>
+      <image type="source">https://raw.githubusercontent.com/rupeshkafle/prompt-terminal/main/assets/screenshots/terminal.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Command palette with workflow manifests</caption>
+      <image type="source">https://raw.githubusercontent.com/rupeshkafle/prompt-terminal/main/assets/screenshots/palette-workflows.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings modal</caption>
+      <image type="source">https://raw.githubusercontent.com/rupeshkafle/prompt-terminal/main/assets/screenshots/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2027-01-01">
+      <description>
+        <p>First packaged Linux release with RPM, DEB, AppImage, and signed release automation.</p>
+      </description>
+    </release>
+  </releases>
+</component>

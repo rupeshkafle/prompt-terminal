@@ -18,6 +18,7 @@ user_install() {
     rel=${icon#"$repo_root/packaging/linux/icons/hicolor/"}
     install -Dm644 "$icon" "$prefix/share/icons/hicolor/$rel"
   done
+  install -Dm644 "$repo_root/packaging/linux/prompt.appdata.xml" "$prefix/share/metainfo/prompt.appdata.xml"
   update-desktop-database "$prefix/share/applications" 2>/dev/null || true
   gtk-update-icon-cache -f -t "$prefix/share/icons/hicolor" 2>/dev/null || true
   echo "Installed prompt to $prefix/bin/prompt"
@@ -34,6 +35,7 @@ case "${INSTALL_MODE:-user}" in
       rel=${icon#"$repo_root/packaging/linux/icons/hicolor/"}
       install -Dm644 "$icon" "$prefix/share/icons/hicolor/$rel"
     done
+    install -Dm644 "$repo_root/packaging/linux/prompt.appdata.xml" "$prefix/share/metainfo/prompt.appdata.xml"
     update-desktop-database "$prefix/share/applications" 2>/dev/null || true
     gtk-update-icon-cache -f -t "$prefix/share/icons/hicolor" 2>/dev/null || true
     echo "Installed prompt to $prefix/bin/prompt"
