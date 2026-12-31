@@ -1,0 +1,564 @@
+namespace prompt
+
+priv const VERSION: str = "0.1.0"
+priv const FONT_PT: f32 = 13.0
+priv const RX_CAP: u64 = 65_536
+priv const EVENT_CAP: u64 = 32
+priv const DEFAULT_COLS: u64 = 80
+priv const DEFAULT_ROWS: u64 = 24
+priv const DEFAULT_SCROLLBACK: u64 = 10_000
+priv const MAX_GRID_DIM: u64 = 4096u64
+
+priv struct Config {
+    shell: str = "/bin/bash",
+    args: Vec<str> = [],
+    theme: pterm.ThemeKind = .Dark,
+    cols: u64 = DEFAULT_COLS,
+    rows: u64 = DEFAULT_ROWS,
+    scrollback: u64 = DEFAULT_SCROLLBACK,
+}
+
+priv struct App {
+    pane: pterm.PaneState,
+    rx: std.bytes.Bytes,
+    actions: Vec<pterm.PaneAction>,
+    tracker: pterm.InputTracker,
+    open: bool,
+    exited: bool,
+    title: str,
+    win_w: f32,
+    win_h: f32,
+    pointer_x: f32,
+    pointer_y: f32,
+}
+
+priv fn clamp_dim(n: u64) -> u64 {
+    if n < 1u64 { 1u64 } else if n > MAX_GRID_DIM { MAX_GRID_DIM } else { n }
+}
+
+priv fn parse_dim(s: str) -> Option<u64> {
+    try {
+        let n: u64 = std.num.parse_u64(s)?
+        if n > 0u64 && n <= MAX_GRID_DIM { .Some(n) } else { .None }
+    } catch {
+        err => .None
+    }
+}
+
+priv fn theme_from_str(s: str) -> Option<pterm.ThemeKind> {
+    match s {
+        "dark" | "Dark" | "DARK" => .Some(.Dark),
+        "light" | "Light" | "LIGHT" => .Some(.Light),
+        _ => .None,
+    }
+}
+
+priv fn default_cfg() -> Config needs { std.sys.Env } {
+    let env_shell: str = match std.sys.Env.var("SHELL") {
+        .Some(v) => v.clone(),
+        .None => "",
+    }
+    Config {
+        shell: if env_shell.len() > 0u64 { env_shell } else { "/bin/bash" },
+        args: Vec.new<str>(),
+        theme: .Dark,
+        cols: DEFAULT_COLS,
+        rows: DEFAULT_ROWS,
+        scrollback: DEFAULT_SCROLLBACK,
+    }
+}
+
+priv fn config_path(home: str) -> str {
+    if home.len() == 0u64 {
+        return "config.toml"
+    }
+    std.path.join(std.path.join(std.path.join(home, ".config"), "prompt"), "config.toml")
+}
+
+priv fn load_cfg(home: str, move cfg: Config) -> Config needs { std.sys.Fs } {
+    let text: str = try {
+        std.sys.Fs.read_text(config_path(home))?
+    } catch {
+        err => return cfg
+    }
+    let doc: toml.Value = try {
+        toml.parse(text)?
+    } catch {
+        err => return cfg
+    }
+    if doc.get_str("shell") is .Some(s) && s.len() > 0u64 {
+        cfg.shell = s.clone()
+    }
+    if doc.get_bool("dark") is .Some(d) {
+        cfg.theme = if d { pterm.ThemeKind.Dark } else { pterm.ThemeKind.Light }
+    }
+    if doc.get_str("theme") is .Some(s) {
+        if theme_from_str(s) is .Some(t) {
+            cfg.theme = t
+        }
+    }
+    if doc.get_int("cols") is .Some(n) && n > 0i64 {
+        cfg.cols = clamp_dim(n.to_u64())
+    }
+    if doc.get_int("rows") is .Some(n) && n > 0i64 {
+        cfg.rows = clamp_dim(n.to_u64())
+    }
+    if doc.get_int("scrollback") is .Some(n) && n >= 0i64 {
+        cfg.scrollback = n.to_u64()
+    }
+    cfg
+}
+
+priv fn parse_args(args: [str], move cfg: Config) -> Config {
+    let i: u64 = 0u64
+    while i < args.len() {
+        if args[i] == "--" {
+            cfg.args = Vec.new<str>()
+            if i + 1u64 < args.len() {
+                cfg.shell = args[i + 1u64].clone()
+                for j in i + 2u64..args.len() {
+                    cfg.args.push(args[j].clone())
+                }
+            }
+            break
+        } else if args[i] == "--theme" && i + 1u64 < args.len() {
+            if theme_from_str(args[i + 1u64]) is .Some(t) {
+                cfg.theme = t
+            }
+            i += 1u64
+        } else if args[i] == "--cols" && i + 1u64 < args.len() {
+            if parse_dim(args[i + 1u64]) is .Some(n) {
+                cfg.cols = n
+            }
+            i += 1u64
+        } else if args[i] == "--rows" && i + 1u64 < args.len() {
+            if parse_dim(args[i + 1u64]) is .Some(n) {
+                cfg.rows = n
+            }
+            i += 1u64
+        } else if args[i] == "--scrollback" && i + 1u64 < args.len() {
+            if parse_dim(args[i + 1u64]) is .Some(n) {
+                cfg.scrollback = n
+            }
+            i += 1u64
+        }
+        i += 1u64
+    }
+    cfg
+}
+
+priv fn help_text() -> str {
+    "prompt ${VERSION} — a Warp-inspired terminal written in Blood\n\nUsage: prompt [options] [-- command args]\n\nOptions:\n  --theme dark|light\n  --cols <n>\n  --rows <n>\n  --scrollback <lines>\n  -h, --help\n  -V, --version\n\nExample:\n  prompt -- zsh -l\n"
+}
+
+priv fn write_out(text: str) needs { std.sys.Stdio } {
+    let _ = try {
+        std.sys.Stdio.write_out(text)?
+        true
+    } catch {
+        err => false
+    }
+}
+
+priv fn write_err(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+}
+
+priv fn ceil_u32(x: f32) -> u32 {
+    if x <= 0.0 { 0u32 } else { (x + 1.0).to_u32() }
+}
+
+priv fn window_scale(sh: ui.Window) -> f32 needs { ui.WindowHost } {
+    let backing: f32 = match sh.window_display() {
+        .Some(d) => if std.f32.is_finite(d.scale) && d.scale > 0.0 { d.scale } else { 1.0 },
+        .None => 1.0,
+    }
+    let ui_s: f32 = sh.ui_scale()
+    let total: f32 = backing * ui_s
+    if std.f32.is_finite(total) && total > 0.0 { total } else { 1.0 }
+}
+
+priv fn measure_metrics(sh: ui.Window, defaults: pterm.CellMetrics) -> pterm.CellMetrics needs { ui.WindowHost } {
+    let scale_factor: f32 = window_scale(sh)
+    let sample_w: f32 = sh.measure_text("MMMMMMMMMM", FONT_PT, ui.FACE_MONO, "")
+    let cell_w: f32 = if std.f32.is_finite(sample_w) && sample_w >= 20.0 { sample_w / 10.0 } else { defaults.cell_w }
+    match sh.font_metrics(FONT_PT, ui.FACE_MONO) {
+        .Some(fm) => if fm.valid() {
+            let raw_h: f32 = fm.line_h()
+            let cell_h: f32 = if raw_h >= 8.0 { raw_h * 1.12 } else { defaults.cell_h }
+            pterm.CellMetrics {
+                cell_w,
+                cell_h,
+                ascent: fm.ascent,
+                descent: fm.descent,
+                pad_x: defaults.pad_x,
+                pad_y: defaults.pad_y,
+                scale_factor,
+            }
+        } else {
+            pterm.CellMetrics { cell_w, scale_factor, ..defaults }
+        },
+        .None => pterm.CellMetrics { cell_w, scale_factor, ..defaults },
+    }
+}
+
+priv fn put_session(mut slot: Option<pterm.LocalSession>, move session: pterm.LocalSession) needs { pty.PtySys, std.os.Libc } {
+    let old: Option<pterm.LocalSession> = move slot
+    match move old {
+        .Some(s) => { let _ = pterm.LocalSession.kill_and_close(move s) },
+        .None => (),
+    }
+    slot = .Some(move session)
+}
+
+priv fn draw(app: App, mut v: ui.View<u8>) {
+    v.stack("prompt_root", ui.Box.fill()) { mut v =>
+        pterm.view_pane(app.pane, mut v)
+    }
+}
+
+priv fn on_noop(mut _app: App, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    cmds
+}
+
+priv fn session_send(mut app: App, mut slot: Option<pterm.LocalSession>, bytes: [u8]) -> bool needs { pty.PtySys, std.os.Libc } {
+    let .Some(session) = std.mem.take(mut slot) else { return false }
+    let session = move session
+    let ok: bool = try {
+        session.send(bytes)?
+        true
+    } catch {
+        err => false
+    }
+    if !ok {
+        app.exited = true
+    }
+    put_session(mut slot, move session)
+    ok
+}
+
+priv fn session_resize(mut app: App, mut slot: Option<pterm.LocalSession>, size: vt.GridSize, pixels: Option<vt.PixelSize>) -> bool needs { pty.PtySys, std.os.Libc } {
+    let .Some(session) = std.mem.take(mut slot) else { return false }
+    let session = move session
+    let ok: bool = try {
+        session.resize(size, pixels)?
+        true
+    } catch {
+        err => false
+    }
+    if !ok {
+        app.exited = true
+    }
+    put_session(mut slot, move session)
+    ok
+}
+
+priv fn dispatch_actions(mut app: App, sh: ui.Window, now_ns: u64, mut slot: Option<pterm.LocalSession>) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    while app.actions.len() > 0u64 {
+        let drained: Vec<pterm.PaneAction> = std.mem.replace(mut app.actions, Vec.new<pterm.PaneAction>())
+        for act in move drained {
+            match move act {
+                .SendBytes(bytes) => {
+                    let _ = session_send(mut app, mut slot, bytes.view_of())
+                },
+                .ResizePty { size, pixels } => {
+                    let _ = session_resize(mut app, mut slot, size, pixels)
+                },
+                .CopyText(text) => {
+                    let _ = ui.Window.clipboard_write(sh, text)
+                },
+                .RequestPaste => {
+                    if ui.Window.clipboard_read(sh) is .Some(clip) && clip.len() > 0u64 {
+                        app.pane.handle_input(pterm.PaneInput.Paste(clip), now_ns, mut app.actions)
+                    }
+                },
+                .Bell => {
+                    let _ = ui.Window.haptic(sh, ui.HAPTIC_GENERIC)
+                },
+                .TitleChanged(t) => {
+                    app.title = t.clone()
+                    let _ = ui.Window.set_title(sh, t)
+                },
+                _ => (),
+            }
+        }
+    }
+}
+
+priv fn poll_session(mut app: App, mut slot: Option<pterm.LocalSession>, now_ns: u64) needs { pty.PtySys, std.os.Libc } {
+    let .Some(session) = std.mem.take(mut slot) else { return }
+    let session = move session
+    app.rx.clear()
+    let reads: u64 = 0u64
+    while reads < 8u64 && app.rx.len() < RX_CAP {
+        let status: pterm.PollRead = try {
+            session.poll_read(mut app.rx)?
+        } catch {
+            err => pterm.PollRead.Eof
+        }
+        match status {
+            .Ready(n) => {
+                reads += 1u64
+                if n == 0u64 {
+                    app.exited = true
+                    break
+                }
+            },
+            .Pending => break,
+            .Eof => {
+                app.exited = true
+                break
+            },
+        }
+    }
+    if app.rx.len() > 0u64 {
+        app.pane.feed(app.rx.view_of(), now_ns, mut app.actions)
+    }
+    if session.try_wait() is .Some(_) {
+        app.exited = true
+    }
+    put_session(mut slot, move session)
+}
+
+priv fn process_event(
+    mut app: App,
+    mut scene: ui.Scene<u8>,
+    sh: ui.Window,
+    ev: ui.engine.HostEvent,
+    platform: pterm.HostPlatform,
+    now_ns: u64,
+) needs { ui.WindowHost } {
+    if ev.kind == ui.engine.EV_RESIZE {
+        app.win_w = ev.a.to_f32() / 16.0
+        app.win_h = ev.b.to_f32() / 16.0
+        let scale: f32 = window_scale(sh)
+        app.pane.set_metrics(pterm.CellMetrics { scale_factor: scale, ..app.pane.metrics }, FONT_PT)
+        app.pane.dirty = true
+    } else if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_MOVE || ev.kind == ui.engine.EV_UP || ev.kind == ui.engine.EV_SCROLL {
+        app.pointer_x = ev.a.to_f32() / 16.0
+        app.pointer_y = ev.b.to_f32() / 16.0
+    }
+
+    if app.exited && app.pane.overlay is pterm.Overlay.None {
+        let mods: vt.KeyMods = pterm.mods_from_host_for(ev.mods, platform)
+        let no_chord: bool = !mods.ctrl && !mods.alt && !mods.super_key
+        if (ev.kind == ui.engine.EV_KEY && no_chord && (ev.a == ui.engine.HOST_KEY_ENTER || ev.a == ui.engine.HOST_KEY_ESCAPE))
+            || (ev.kind == ui.engine.EV_TEXT && no_chord && (ev.b == 113i32 || ev.b == 81i32))
+            || (ev.kind == ui.engine.EV_COMMIT && no_chord && ev.a == 1i32 && (ev.b == 113i32 || ev.b == 81i32)) {
+            app.open = false
+            return
+        }
+    }
+
+    let ime_text: str = if ev.kind == ui.engine.EV_PREEDIT || ev.kind == ui.engine.EV_COMMIT {
+        ui.field_ime_text(sh.host_handle(), ev)
+    } else {
+        ""
+    }
+    let ctx: pterm.InputContext = pterm.InputContext {
+        overlay_open: !(app.pane.overlay is pterm.Overlay.None),
+        has_selection: app.pane.selection is .Some(_),
+        platform,
+    }
+    match pterm.translate_host_event(
+        ev,
+        app.pane.metrics,
+        app.pane.term.size(),
+        app.pointer_x,
+        app.pointer_y,
+        ctx,
+        ime_text,
+        mut app.tracker,
+    ) {
+        .Some(inp) => app.pane.handle_input(inp, now_ns, mut app.actions),
+        .None => (),
+    }
+
+    if ui.engine.HostEvent.input(ev, app.pointer_x, app.pointer_y) is .Some(input) {
+        scene.input_with(mut app, input, draw, on_noop)
+    }
+}
+
+priv fn present_scene(mut app: App, mut scene: ui.Scene<u8>, mut sh: ui.Window) needs { ui.WindowHost } {
+    if app.pane.has_pending_snapshot() {
+        app.pane.flush_snapshot()
+    }
+    scene.invalidate()
+    let kind: ui.engine.FrameKind = scene.step_host_with(app, mut sh, draw)
+    if !(kind is ui.engine.FrameKind.Idle) {
+        let _ = sh.present(mut scene, kind, scene.wants_frame())
+    }
+    app.pane.mark_presented()
+}
+
+priv fn close_session(move slot: Option<pterm.LocalSession>) needs { pty.PtySys, std.os.Libc } {
+    match move slot {
+        .Some(session) => { let _ = pterm.LocalSession.kill_and_close(move session) },
+        .None => (),
+    }
+}
+
+priv fn run(cfg: Config) -> u8 needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Clock, std.sys.Stdio } {
+    let platform: pterm.HostPlatform = pterm.HostPlatform.current()
+    let defaults: pterm.CellMetrics = pterm.CellMetrics.default_mono()
+    let win_w: f32 = cfg.cols.to_f32() * defaults.cell_w + defaults.pad_x * 2.0
+    let win_h: f32 = cfg.rows.to_f32() * defaults.cell_h + defaults.pad_y * 2.0
+    let ui_theme: ui.tokens.Theme = match cfg.theme {
+        .Dark => ui.tokens.Theme.Dark,
+        .Light => ui.tokens.Theme.Light,
+    }
+    let sh: ui.Window = ui.Window.open(
+        win_w,
+        win_h,
+        "Prompt",
+        ui_theme,
+        ui.SurfaceMode.Standard {
+            start_hidden: true,
+            min_w_pt: 320.0,
+            min_h_pt: 240.0,
+        },
+    )
+    if !sh.is_open() {
+        write_err("prompt: failed to open window\n")
+        return 1u8
+    }
+
+    let metrics: pterm.CellMetrics = measure_metrics(sh, defaults)
+    let want_w: u32 = ceil_u32(cfg.cols.to_f32() * metrics.cell_w + metrics.pad_x * 2.0)
+    let want_h: u32 = ceil_u32(cfg.rows.to_f32() * metrics.cell_h + metrics.pad_y * 2.0)
+    sh.set_logical_size(want_w, want_h)
+    let size: vt.GridSize = metrics.grid_for(want_w.to_f32(), want_h.to_f32())
+
+    let pane: pterm.PaneState = pterm.PaneState.with_scrollback(
+        size.rows,
+        size.cols,
+        cfg.theme,
+        cfg.scrollback,
+        platform,
+    )
+    pane.set_metrics(metrics, FONT_PT)
+    pane.color_emoji_icons = sh.has_cap(ui.CAP_ICONS)
+
+    let session: pterm.LocalSession = try {
+        pterm.LocalSession.spawn(cfg.shell, cfg.args.view_of(), "", size, .None)?
+    } catch {
+        err => {
+            write_err(std.text.concat(std.text.concat("prompt: failed to start shell: ", std.text.show(err)), "\n"))
+            sh.close()
+            return 1u8
+        }
+    }
+
+    let app: App = App {
+        pane: move pane,
+        rx: std.bytes.Bytes.with_capacity(RX_CAP),
+        actions: Vec.new<pterm.PaneAction>(),
+        tracker: pterm.InputTracker.new(),
+        open: true,
+        exited: false,
+        title: "Prompt",
+        win_w: want_w.to_f32(),
+        win_h: want_h.to_f32(),
+        pointer_x: 0.0,
+        pointer_y: 0.0,
+    }
+    let slot: Option<pterm.LocalSession> = .Some(move session)
+    sh.set_visible(true)
+
+    let scene: ui.Scene<u8> = ui.Scene.open<u8>(1024u64, want_w.to_f32(), want_h.to_f32())
+    scene.prefer(ui.MotionPref.Instant)
+    let text: ui.OutlineText = ui.OutlineText {}
+    let ev_buf: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(
+        EVENT_CAP,
+        ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0i32, b: 0i32, t_ns: 0u64 },
+    )
+    let now0: u64 = std.sys.Clock.now()
+    app.pane.tick(now0, mut app.actions)
+    dispatch_actions(mut app, sh, now0, mut slot)
+
+    while app.open {
+        let wait_ms: u64 = if app.exited { 16u64 } else { 4u64 }
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev_buf, 0u64, EVENT_CAP)
+        let count: u64 = ui.Window.poll_window(mut sh, wait_ms, mut into, mut scene, text)
+        let i: u64 = 0u64
+        while i < count && app.open {
+            let ev: ui.engine.HostEvent = std.buf.get(ev_buf, i)
+            if ev.kind == ui.engine.EV_QUIT {
+                app.open = false
+                break
+            }
+            let now_ns: u64 = std.sys.Clock.now()
+            process_event(mut app, mut scene, sh, ev, platform, now_ns)
+            dispatch_actions(mut app, sh, now_ns, mut slot)
+            i += 1u64
+        }
+
+        let now_ns: u64 = std.sys.Clock.now()
+        poll_session(mut app, mut slot, now_ns)
+        dispatch_actions(mut app, sh, now_ns, mut slot)
+        app.pane.tick(now_ns, mut app.actions)
+        dispatch_actions(mut app, sh, now_ns, mut slot)
+
+        if app.pane.has_pending_media_sync() {
+            app.pane.sync_gpu_media(mut sh)
+        }
+        present_scene(mut app, mut scene, mut sh)
+        if app.exited && app.pane.overlay is pterm.Overlay.None {
+            std.sys.Clock.sleep(std.time.millis(200i64))
+            app.open = false
+        }
+    }
+
+    close_session(move slot)
+    scene.close()
+    sh.close()
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide {
+        std.sys.Host,
+        ui.WindowHost,
+        pty.PtySys,
+        std.os.Libc,
+    } {
+        let args: Vec<str> = std.os.args()
+        if args.len() > 1u64 {
+            let first: str = args[1u64]
+            if first == "-h" || first == "--help" {
+                write_out(help_text())
+                return 0u8
+            }
+            if first == "-V" || first == "--version" {
+                write_out(std.text.concat(std.text.concat("prompt ", VERSION), "\n"))
+                return 0u8
+            }
+        }
+        let home: str = match std.sys.Env.var("HOME") {
+            .Some(h) => h.clone(),
+            .None => "",
+        }
+        let cfg: Config = parse_args(args.view_of(), load_cfg(home, default_cfg()))
+        run(cfg)
+    }
+}
+
+test "default config is sane" {
+    provide { std.sys.Env.Test } {
+        let cfg = default_cfg()
+        assert cfg.cols == 80u64
+        assert cfg.rows == 24u64
+        assert cfg.theme == pterm.ThemeKind.Dark
+    }
+}
+
+test "command line config overrides defaults" {
+    provide { std.sys.Env.Test } {
+        let cfg = parse_args(["prompt", "--theme", "light", "--cols", "100", "--", "zsh", "-l"], default_cfg())
+        assert cfg.theme == pterm.ThemeKind.Light
+        assert cfg.cols == 100u64
+        assert cfg.shell == "zsh"
+        assert cfg.args.len() == 1u64
+        assert cfg.args[0u64] == "-l"
+    }
+}
