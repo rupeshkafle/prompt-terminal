@@ -1418,6 +1418,7 @@ priv fn assert_pane_captured(
 }
 
 test "prompt multi-pane mouse routing isolates non-left presses and clears chorded pane pointer state" {
+    provide { BtCsdSys } {
     let right: u32 = 1u32 << ui.engine.BUTTON_SHIFT
     let middle: u32 = 2u32 << ui.engine.BUTTON_SHIFT
     provide { MultiPaneLayers } {
@@ -1500,9 +1501,11 @@ test "prompt multi-pane mouse routing isolates non-left presses and clears chord
         assert app.wins[0u64].pane_buttons_down == 0u8
         assert app.wins[0u64].model.panes[1u64].state.drag is ui.terminal.DragState.None
     }
+    }
 }
 
 test "prompt multi-pane focus change and SafePaste blur flush captured drag state" {
+    provide { BtCsdSys } {
     let right: u32 = 1u32 << ui.engine.BUTTON_SHIFT
     provide { MultiPaneLayers } {
         let mux: BtMux = BtMux.None
@@ -1563,9 +1566,11 @@ test "prompt multi-pane focus change and SafePaste blur flush captured drag stat
         assert bt_handle_host_event(mut app, 1u64, dmtm_host_event(ui.engine.EV_UP, right, 100i32 * 16i32, 200i32 * 16i32), "", mux, 0u64)
         assert confirm_safe_paste(mut app.wins[0u64].model.panes[0u64].state) == .Some(2u64)
     }
+    }
 }
 
 test "prompt multi-pane duplicate presses chorded releases and overlay routing keep capture state clean" {
+    provide { BtCsdSys } {
     let right: u32 = 1u32 << ui.engine.BUTTON_SHIFT
     provide { MultiPaneLayers } {
         let mux: BtMux = BtMux.None
@@ -1697,9 +1702,11 @@ test "prompt multi-pane duplicate presses chorded releases and overlay routing k
         assert_pane_idle(app.wins[0u64], 0u64, "chorded left up")
         assert app.wins[0u64].model.panes[1u64].state.drag is ui.terminal.DragState.None
     }
+    }
 }
 
 test "prompt multi-pane SafePaste captures fresh presses and palette clears stranded drag" {
+    provide { BtCsdSys } {
     let right: u32 = 1u32 << ui.engine.BUTTON_SHIFT
     provide { MultiPaneLayers } {
         let mux: BtMux = BtMux.None
@@ -1805,9 +1812,11 @@ test "prompt multi-pane SafePaste captures fresh presses and palette clears stra
         assert bt_handle_host_event(mut app, 1u64, dmtm_host_event(ui.engine.EV_UP, 0u32, 100i32 * 16i32, 200i32 * 16i32), "", mux, 0u64)
         assert confirm_safe_paste(mut app.wins[0u64].model.panes[0u64].state) == .Some(1u64)
     }
+    }
 }
 
 test "quick terminal clears state on EV_HIDDEN, handles rejected show, and quits when sole window" {
+    provide { BtCsdSys } {
     provide { MultiPaneLayers } {
         let mux: BtMux = BtMux.None
         defer bt_mux_release(move mux)
@@ -1879,9 +1888,11 @@ test "quick terminal clears state on EV_HIDDEN, handles rejected show, and quits
         assert !bt_commit_quick_show(mut sole, 0u64, 1u64, false)
         assert sole.quitting && !sole.wins[0u64].visible && !sole.wins[0u64].pending_show && !sole.wins[0u64].model.is_focused
     }
+    }
 }
 
 test "quick terminal toggle rejects show on live native headless shell (optional host)" {
+    provide { BtCsdSys } {
     // Separate from the unconditional state/liveness test above: macOS headless shells accept
     // set_visible, and Linux Window.open(.Headless) requires the optional wgpu_native shell.
     if std.os.target() is .MacOs {
@@ -1912,6 +1923,7 @@ test "quick terminal toggle rejects show on live native headless shell (optional
         assert !app.wins[1u64].visible && !app.wins[1u64].model.is_focused && app.focused_win_id == 1u64
         // Linux defers presentation until after set_visible succeeds; Windows pre-presents first.
         assert app.wins[1u64].first_frame == (std.os.target() is .Linux)
+    }
     }
 }
 
@@ -1975,6 +1987,7 @@ priv layer BtConsoleHost.Test: BtConsoleHost, BtConsoleHost.TestControl needs { 
 }
 
 test "fatal startup stderr attaches parent console before writing and surfaces transport errors" {
+    provide { BtCsdSys } {
     provide {
         MultiPaneLayers,
         ui.terminal.KittyTransferSys,
@@ -2084,6 +2097,15 @@ test "fatal startup stderr attaches parent console before writing and surfaces t
             }
         }
     }
+    }
+}
+
+test "linux native frame policy prefers compositor titlebar except Wayland-only" {
+    if !(std.os.target() is .Linux) { return }
+    assert dm_linux_native_frame(false, .Some("wayland-0"), .Some(":0"))
+    assert dm_linux_native_frame(false, .None, .Some(":0"))
+    assert !dm_linux_native_frame(false, .Some("wayland-0"), .None)
+    assert !dm_linux_native_frame(true, .Some("wayland-0"), .Some(":0"))
 }
 
 test "gnome wayland with XWayland prefers the X11 native window frame" {
@@ -2095,6 +2117,6 @@ test "gnome wayland with XWayland prefers the X11 native window frame" {
     assert !dm_wants_x11_native_frame(.Some("GNOME"), .None, .Some(":0"))
     assert !dm_wants_x11_native_frame(.Some("GNOME"), .Some(""), .Some(":0"))
     assert !dm_wants_x11_native_frame(.Some("GNOME"), .Some("wayland-0"), .Some(""))
-    assert !dm_wants_x11_native_frame(.Some("KDE"), .Some("wayland-0"), .Some(":0"))
-    assert !dm_wants_x11_native_frame(.None, .Some("wayland-0"), .Some(":0"))
+    assert dm_wants_x11_native_frame(.Some("KDE"), .Some("wayland-0"), .Some(":0"))
+    assert dm_wants_x11_native_frame(.None, .Some("wayland-0"), .Some(":0"))
 }

@@ -36,6 +36,10 @@ priv enum BtAction {
     OpenFind,
     Copy,
     Paste,
+    CopyLastCommand,
+    CopyLastOutput,
+    CopyBlockCommand(u64),
+    CopyBlockOutput(u64),
     FontIncrease,
     FontDecrease,
     FontReset,
@@ -109,7 +113,7 @@ priv fn km_has_ascii_prefix_ci(s: str, prefix: str) -> bool {
 
 /// Single source of truth for canonical Ghostty-compatible action names, shared across
 /// `km_parse_action`, `bt_action_name`, and `bt_fmt_cli_actions`.
-priv const BT_CLI_ACTIONS: [(BtAction, str); 46] = [
+priv const BT_CLI_ACTIONS: [(BtAction, str); 48] = [
     (BtAction.Unbound, "unbind"),
     (BtAction.NewTab, "new_tab"),
     (BtAction.CloseTab, "close_tab"),
@@ -148,6 +152,8 @@ priv const BT_CLI_ACTIONS: [(BtAction, str); 46] = [
     (BtAction.OpenFind, "start_search"),
     (BtAction.Copy, "copy_to_clipboard"),
     (BtAction.Paste, "paste_from_clipboard"),
+    (BtAction.CopyLastCommand, "copy_last_command"),
+    (BtAction.CopyLastOutput, "copy_last_command_output"),
     (BtAction.FontIncrease, "increase_font_size"),
     (BtAction.FontDecrease, "decrease_font_size"),
     (BtAction.FontReset, "reset_font_size"),
@@ -614,6 +620,10 @@ priv fn km_action_allows_repeat(action: BtAction) -> bool {
         | .OpenFind
         | .Copy
         | .Paste
+        | .CopyLastCommand
+        | .CopyLastOutput
+        | .CopyBlockCommand(_)
+        | .CopyBlockOutput(_)
         | .ReloadConfig
         | .ClearScrollback
         | .SendText(_)
@@ -954,6 +964,8 @@ priv fn km_palette_entries_for(
     km_push_palette_cmd(mut out, bindings, platform, "Paste", "Edit", .Paste)
     km_push_palette_cmd(mut out, bindings, platform, "Find", "Edit", .OpenFind)
     km_push_palette_cmd(mut out, bindings, platform, "Clear Scrollback", "Edit", .ClearScrollback)
+    km_push_palette_cmd(mut out, bindings, platform, "Copy Last Command", "Blocks", .CopyLastCommand)
+    km_push_palette_cmd(mut out, bindings, platform, "Copy Last Command Output", "Blocks", .CopyLastOutput)
 
     km_push_palette_cmd(mut out, bindings, platform, "Increase Font Size", "View", .FontIncrease)
     km_push_palette_cmd(mut out, bindings, platform, "Decrease Font Size", "View", .FontDecrease)

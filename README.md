@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Fedora-orange?style=for-the-badge&logo=linux&logoColor=white" alt="Linux and Fedora" />
     <img src="https://img.shields.io/badge/Blood-0.0.28-informational?style=for-the-badge&labelColor=111&color=00A67E" alt="Blood 0.0.28" />
-    <img src="https://img.shields.io/badge/tests-172%2F172-brightgreen?style=for-the-badge" alt="172 of 172 tests pass" />
+    <img src="https://img.shields.io/badge/tests-178%2F178-brightgreen?style=for-the-badge" alt="178 of 178 tests pass" />
   </p>
   <p>
     <img src="https://img.shields.io/badge/UI-Wayland%20%7C%20X11%20fallback-blue?style=flat-square" alt="Wayland and X11" />
@@ -56,9 +56,12 @@ capsule:
 - `+` — New Tab
 - `⌘` — Command Menu
 
-Window controls (minimize, maximize, close) come from the native titlebar;
-fullscreen stays available from the command menu, keyboard, and double-clicking
-the in-app bar.
+Window controls (minimize, maximize, close) come from the native titlebar on
+Windows and macOS. On Linux Prompt draws its own client-side titlebar (the
+compositor frame is disabled): the bar adds Settings plus minimize, maximize and
+close buttons, drags the window from empty bar space, double-click maximizes,
+and the outer 5pt edges resize. Fullscreen stays available from the command
+menu, keyboard, and double-clicking the in-app bar on non-Linux hosts.
 
 On KDE Wayland the server-side frame is requested directly. GNOME's Wayland
 compositor does not implement `zxdg_decoration_manager_v1`, so when XWayland
@@ -92,6 +95,7 @@ Native XDG maximize/minimize is not exposed through Blood's public window API ye
 | Configuration | Implemented | TOML, comment-preserving writes, external hot-reload |
 | Ghostty import | Implemented | Imports core Ghostty keys, theme, font, opacity, padding, scrollback, keybindings |
 | Shell integration | Implemented | Zsh/Bash/Fish hooks, `OSC 133`, `OSC 7`, `OSC 9;9`, prompt jumping |
+| Command blocks | Implemented | OSC 133 block reconstruction; palette Blocks section lists recent commands with exit status to copy output or command |
 | Clipboard | Implemented | Copy, paste, configurable terminal clipboard-write policy |
 | Notifications | Implemented | `OSC 9`, `OSC 777`, `OSC 99` desktop notification bridge |
 | Kitty graphics | Implemented | GPU media sync, Kitty image transfer path |

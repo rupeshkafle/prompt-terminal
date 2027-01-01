@@ -172,6 +172,8 @@ priv enum BtMsg {
     CloseTab(u64),
     NewTab,
     CloseWindow,
+    MinimizeWindow,
+    ToggleMaximizeWindow,
     OpenSettings,
     OpenPalette,
     CloseOverlay,
@@ -246,6 +248,8 @@ priv struct BtWinModel {
     overlay: BtOverlay,
     palette_entries: Vec<BtPaletteEntry>,
     palette_filtered: Vec<u64>,
+    /// Snapshot of the focused pane's command blocks when the palette opened.
+    blocks: Vec<BtBlock>,
     config_error: str,
     config_warn_count: u64,
     config_path: str,
@@ -259,6 +263,9 @@ priv struct BtWinModel {
     pending_msgs: Vec<BtMsg>,
     /// Trailing width in logical points reserved for host-drawn Windows 11 caption buttons (`0.0` elsewhere).
     priv caption_right_inset: f32 = 0.0,
+    /// Linux window with a compositor-drawn titlebar: a single tab hides the in-app bar to avoid
+    /// a second titlebar; multiple tabs bring the bar back as a tab strip.
+    native_frame: bool = false,
 }
 
 /// Compact theme snapshot carried across chrome draw helpers.
@@ -891,6 +898,8 @@ priv fn ch_symbol(
         let glyph: str = match symbol {
             "plus" | "plus.square.on.square" | "plus.rectangle.on.rectangle" => "+",
             "gearshape" => "⚙",
+            "minus" => "−",
+            "square" => "□",
             "xmark" | "xmark.square" | "xmark.rectangle" => "×",
             "magnifyingglass" => "⌕",
             "arrow.clockwise" => "↻",
@@ -1065,10 +1074,14 @@ priv fn bar_metrics(m: BtWinModel) -> BarMetrics {
     let right_cap = ch_has_right_caption(m)
     let pill_height: f32 = if m.is_quick || right_cap { 28.0 } else { 32.0 }
     let compact = width_known(m) && m.win_w < BAR_COMPACT_WIDTH_PT
-    let action_count: u64 = if !width_known(m) || compact {
+    let action_count: u64 = if !width_known(m) {
         1u64
+    } else if compact {
+        if m.native_frame { 4u64 } else { 1u64 }
+    } else if m.native_frame {
+        6u64
     } else {
-        2u64
+        3u64
     }
     let buttons: f32 = action_count.to_f32()
     let left_padding = if !right_cap && m.top_inset > 0.0 && !m.is_quick {
@@ -1113,9 +1126,9 @@ priv fn bar_track_border(pal: ChPalette, tone: BarTone) -> ui.Color {
     }
 }
 
-/// Bar action capsule: new tab and the command menu. Window controls (close, minimize,
-/// maximize/fullscreen) belong to the native titlebar so they are not duplicated in the bar.
-priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone) {
+/// Bar action capsule: new tab, command menu, settings, and (when Prompt draws its own
+/// titlebar) minimize/maximize/close window buttons.
+priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone, native_frame: bool) {
     let ground = bar_ground(pal, 0.72)
     let face = if tone is .Quiet { tinted(pal, ground, 0.018, 0.022) } else { bar_track_fill(pal) }
     let ink = if tone is .Quiet { ch_muted(pal) } else { bar_ink(pal) }
@@ -1128,10 +1141,18 @@ priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetri
             border: .Some(bar_track_border(pal, tone)), border_w: HAIRLINE_PT,
         }),
     }) { mut v =>
-        if bar.action_count >= 2u64 {
+        if !bar.compact {
             ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink, pal.icon_face)
         }
         ch_bar_button(mut v, "command_palette", pal, "command", "Open Command Menu", .OpenPalette, size, 12.5, face, ink, pal.icon_face)
+        if !bar.compact {
+            ch_bar_button(mut v, "open_settings", pal, "gearshape", "Open Settings", .OpenSettings, size, 12.5, face, ink, pal.icon_face)
+        }
+        if native_frame && bar.action_count >= 4u64 {
+            ch_bar_button(mut v, "minimize_window", pal, "minus", "Minimize Window", .MinimizeWindow, size, 12.5, face, ink, pal.icon_face)
+            ch_bar_button(mut v, "maximize_window", pal, "square", "Maximize Window", .ToggleMaximizeWindow, size, 12.5, face, ink, pal.icon_face)
+            ch_bar_button(mut v, "close_window", pal, "xmark", "Close Window", .CloseWindow, size, 12.0, face, ink, pal.icon_face)
+        }
     }
 }
 
@@ -1228,7 +1249,7 @@ priv fn bt_draw_tab_bar(m: BtWinModel, pal: ChPalette, bar_h: f32, mut v: ui.Vie
                 })
                 v.decorative()
             }
-            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active })
+            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active }, m.native_frame)
         }
         v.col("bt_bar_bottom", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v =>
             v.decorative()
@@ -1837,6 +1858,10 @@ priv fn ch_command_symbol(action: BtAction) -> str {
         .ReloadConfig => "arrow.clockwise",
         .Copy => "doc.on.doc",
         .Paste => "doc.on.clipboard",
+        .CopyLastCommand => "doc.on.doc",
+        .CopyLastOutput => "doc.on.clipboard",
+        .CopyBlockCommand(_) => "doc.on.doc",
+        .CopyBlockOutput(_) => "doc.on.clipboard",
         .OpenFind => "magnifyingglass",
         .ClearScrollback => "trash",
         .FontIncrease => "textformat.size.larger",

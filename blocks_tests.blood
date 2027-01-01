@@ -1,0 +1,67 @@
+/// Unit tests for OSC 133 command-block reconstruction (command line, output, exit code).
+namespace prompt
+
+test "block extraction returns command, output, exit code and the running tail" {
+    let t = vt.Terminal.new(24u64, 80u64)
+    t.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07echo hi\r\n\x1b]133;C\x07hi\r\nmore\r\n\x1b]133;D;7\x07\x1b]133;A\x07$ ")
+    let blocks: Vec<BtBlock> = blk_list(t, 8u64)
+    assert blocks.len() == 1u64
+    assert blocks[0u64].command == "echo hi"
+    assert blocks[0u64].output == "hi\nmore"
+    assert blocks[0u64].exit_code == .Some(7)
+
+    let t2 = vt.Terminal.new(24u64, 80u64)
+    t2.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07printf x\r\n\x1b]133;C\x07x\x1b]133;D;0\x07\x1b]133;A\x07$ ")
+    let one = blk_last(t2)
+    assert one is .Some
+    let b = one ?? BtBlock { command: "", output: "", exit_code: .None }
+    assert b.command == "printf x"
+    assert b.output == "x"
+    assert b.exit_code == .Some(0)
+
+    let t3 = vt.Terminal.new(24u64, 80u64)
+    t3.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07building\r\n")
+    let running = blk_last(t3)
+    assert running is .Some
+    let r = running ?? BtBlock { command: "", output: "", exit_code: .None }
+    assert r.command == "make"
+    assert r.output == "building"
+    assert r.exit_code is .None
+
+    let t4 = vt.Terminal.new(24u64, 80u64)
+    t4.feed_str("plain output without shell integration\r\n")
+    assert blk_last(t4) is .None
+}
+
+test "block list keeps chronological order and caps to newest entries" {
+    let t = vt.Terminal.new(24u64, 80u64)
+    t.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07echo a\r\n\x1b]133;C\x07a\r\n\x1b]133;D;0\x07")
+    t.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07\x1b]133;D;1\x07")
+    t.feed_str("\x1b]133;A\x07$ \x1b]133;B\x07echo z\r\n\x1b]133;C\x07z\r\n\x1b]133;D;0\x07")
+    let blocks: Vec<BtBlock> = blk_list(t, 8u64)
+    assert blocks.len() == 3u64
+    assert blocks[0u64].command == "echo a" && blocks[0u64].output == "a" && blocks[0u64].exit_code == .Some(0)
+    assert blocks[1u64].command == "false" && blocks[1u64].output == "" && blocks[1u64].exit_code == .Some(1)
+    assert blocks[2u64].command == "echo z" && blocks[2u64].output == "z"
+
+    let newest: Vec<BtBlock> = blk_list(t, 1u64)
+    assert newest.len() == 1u64
+    assert newest[0u64].command == "echo z"
+}
+
+test "block palette entries list newest first with exit status and copy actions" {
+    let blocks: Vec<BtBlock> = Vec.new<BtBlock>()
+    blocks.push(BtBlock { command: "echo a", output: "a", exit_code: .Some(0) })
+    blocks.push(BtBlock { command: "false", output: "", exit_code: .Some(1) })
+    blocks.push(BtBlock { command: "sleep 9", output: "", exit_code: .None })
+    let out: Vec<BtPaletteEntry> = Vec.new<BtPaletteEntry>()
+    blk_append_palette_entries(mut out, blocks.view_of())
+    assert out.len() == 6u64
+    assert out[0u64].title == "Copy Output: sleep 9" && out[0u64].category == "Block"
+    assert out[0u64].shortcut == "running" && out[0u64].action == BtAction.CopyBlockOutput(2u64)
+    assert out[1u64].title == "Copy Command: sleep 9" && out[1u64].action == BtAction.CopyBlockCommand(2u64)
+    assert out[2u64].title == "Copy Output: false" && out[2u64].shortcut == "exit 1"
+    assert out[3u64].title == "Copy Command: false" && out[3u64].action == BtAction.CopyBlockCommand(1u64)
+    assert out[4u64].title == "Copy Output: echo a" && out[4u64].shortcut == "exit 0"
+    assert out[5u64].action == BtAction.CopyBlockCommand(0u64)
+}

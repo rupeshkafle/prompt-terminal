@@ -1,0 +1,267 @@
+/// Warp-style command blocks: reconstruct the command line and output of recent commands from the
+/// `vt` OSC 133 prompt marks (`A` prompt, `B` input start, `C` command start, `D` command end).
+namespace prompt
+
+priv const BLK_MAX_OUTPUT_ROWS: u64 = 2000u64
+
+@derive(Eq, Show)
+priv struct BtBlock {
+    command: str,
+    output: str,
+    exit_code: Option<i32>,
+}
+
+/// Maps an absolute row to the viewport row index `vt.Terminal.cell`/`row_wrapped` expect.
+priv fn blk_viewport_row(t: vt.Terminal, abs_row: u64) -> Option<u64> {
+    let sb: u64 = t.scrollback_len()
+    let rows: u64 = t.rows()
+    let off: u64 = t.viewport_offset()
+    let top: u64 = if sb > off { sb - off } else { 0u64 }
+    if abs_row < top || abs_row >= top + rows { return .None }
+    .Some(abs_row - top)
+}
+
+/// One display cell's text: wide tails and wrap spacers collapse to nothing or a space so copied
+/// commands/output keep their visible spacing.
+priv fn blk_row_cells(t: vt.Terminal, abs_row: u64, c0: u64, c1: u64) -> str {
+    let sb: u64 = t.scrollback_len()
+    let cols: u64 = t.cols()
+    let out = std.bytes.Bytes.new()
+    let end: u64 = if c1 < cols { c1 } else { cols }
+    let vrow: Option<u64> = blk_viewport_row(t, abs_row)
+    let col: u64 = c0
+    while col < end {
+        let cell: vt.Cell = if abs_row < sb {
+            t.scrollback_cell(abs_row, col)
+        } else {
+            match vrow {
+                .Some(r) => t.cell(r, col),
+                .None => vt.Cell.empty(),
+            }
+        }
+        let width: u64 = cell.width_bits()
+        if width == vt.WIDE_TAIL {
+            col += 1u64
+            continue
+        }
+        if width == vt.WIDE_HEAD {
+            out.push_byte(' ')
+            col += 1u64
+            continue
+        }
+        if cell.tag_bits() == vt.TAG_GRAPHEME {
+            match vrow {
+                .Some(r) => {
+                    let g: str = t.grapheme_at(r, col)
+                    out.push_str(g)
+                }
+                .None => out.push_byte(' '),
+            }
+        } else {
+            let cp: u32 = if cell.tag_bits() == vt.TAG_CODEPOINT { cell.codepoint() } else { 0u32 }
+            if cp == 0u32 {
+                out.push_byte(' ')
+            } else {
+                let _ = out.push_scalar(cp)
+            }
+        }
+        col += if width == vt.WIDE_PRIMARY { 2u64 } else { 1u64 }
+    }
+    out.to_str() ?? ""
+}
+
+/// Extracts trimmed rows `[abs_start, abs_end)` as text. `start_col` trims the first row's prompt
+/// prefix; `end_col` (`.None` keeps the full last row, `.Some(n)` cuts it).
+priv fn blk_rows_text(
+    t: vt.Terminal,
+    abs_start: u64,
+    start_col: u64,
+    abs_end: u64,
+    end_col: Option<u64>,
+) -> str {
+    if abs_end <= abs_start {
+        let s: str = blk_row_cells(t, abs_start, start_col, match end_col { .Some(n) => n, .None => t.cols() })
+        return std.text.trim_end(s)
+    }
+    let cols: u64 = t.cols()
+    let out = std.bytes.Bytes.new()
+    let total: u64 = t.total_rows()
+    let last: u64 = if abs_end > total { total } else { abs_end }
+    let row: u64 = abs_start
+    while row < last {
+        let c0: u64 = if row == abs_start { start_col } else { 0u64 }
+        let c1: u64 = if row + 1u64 == last {
+            match end_col { .Some(n) => n, .None => cols }
+        } else {
+            cols
+        }
+        let s: str = blk_row_cells(t, row, c0, c1)
+        let line: str = std.text.trim_end(s)
+        out.push_str(line)
+        // Wrapped rows continue the same logical line; otherwise end the line here.
+        let wrapped: bool = match blk_viewport_row(t, row) {
+            .Some(r) => t.row_wrapped(r),
+            .None => false,
+        }
+        if !wrapped && row + 1u64 < last {
+            out.push_byte('\n')
+        }
+        row += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+/// Trims trailing whitespace/newlines while preserving indentation and internal blank lines.
+priv fn blk_trim_trailing(text: str) -> str {
+    std.text.trim_end(text)
+}
+
+/// Command text spans the `B` (input start) mark through the `C` (command start) mark.
+priv fn blk_command_text(t: vt.Terminal, b: vt.PromptMark, c: vt.PromptMark) -> str {
+    if c.abs_row == b.abs_row {
+        return blk_trim_trailing(blk_rows_text(t, b.abs_row, b.col, b.abs_row + 1u64, .Some(c.col)))
+    }
+    let out = std.bytes.Bytes.new()
+    let body: str = blk_rows_text(t, b.abs_row, b.col, c.abs_row, .None)
+    out.push_str(body)
+    if c.col > 0u64 {
+        out.push_byte('\n')
+        out.push_str(std.text.trim_end(blk_row_cells(t, c.abs_row, 0u64, c.col)))
+    }
+    blk_trim_trailing(out.to_str() ?? "")
+}
+
+priv fn blk_next_output(t: vt.Terminal, from: u64, n: u64) -> Option<u64> {
+    let i: u64 = from
+    while i < n {
+        match t.prompt_mark_at(i) {
+            .Some(m) => {
+                if m.phase is .Output { return .Some(i) }
+                if m.phase is .Input { return .None }
+            }
+            .None => {}
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// Resolves a block's output end (`D` mark or live bottom), exit code, and next mark index.
+priv fn blk_block_end(
+    t: vt.Terminal,
+    ci: u64,
+    cm: vt.PromptMark,
+    n: u64,
+) -> (u64, Option<u64>, Option<i32>, u64) {
+    let d_idx: Option<u64> = blk_next_output(t, ci + 1u64, n)
+    match d_idx {
+        .Some(di) => match t.prompt_mark_at(di) {
+            .Some(dm) => {
+                let code: Option<i32> = match dm.phase {
+                    .Output { exit_code } => exit_code,
+                    _ => .None,
+                }
+                let end_col: Option<u64> = if dm.col > 0u64 { .Some(dm.col) } else { .None }
+                (dm.abs_row, end_col, code, di + 1u64)
+            }
+            .None => (cm.abs_row, .None, .None, di + 1u64),
+        },
+        .None => (t.total_rows(), .None, .None, n),
+    }
+}
+
+/// Reconstructs blocks in chronological order from the OSC 133 marks, capped to `max_blocks`
+/// newest entries. Complete blocks use `C`→`D` for output; a running last block ends at live bottom.
+priv fn blk_list(t: vt.Terminal, max_blocks: u64) -> Vec<BtBlock> {
+    let out: Vec<BtBlock> = Vec.new<BtBlock>()
+    let n: u64 = t.prompt_marks_len()
+    let mut_i: u64 = 0u64
+    while mut_i < n {
+        let .Some(b) = t.prompt_mark_at(mut_i) else { mut_i += 1u64; continue }
+        if !(b.phase is .Input) { mut_i += 1u64; continue }
+        // C is the first Output after B; D is the next Output after C.
+        let c_idx: Option<u64> = blk_next_output(t, mut_i + 1u64, n)
+        let .Some(ci) = c_idx else { mut_i += 1u64; continue }
+        let .Some(cm) = t.prompt_mark_at(ci) else { mut_i += 1u64; continue }
+        if cm.phase is .Output { exit_code } && exit_code is .Some(_) {
+            // No output rows existed, so C and D collapsed into the single Output mark with code.
+            let command_empty: str = blk_command_text(t, b, cm)
+            out.push(BtBlock { command: command_empty, output: "", exit_code })
+            mut_i = ci + 1u64
+            continue
+        }
+        let command: str = blk_command_text(t, b, cm)
+        let (out_end, out_end_col, exit_code, next_i) = blk_block_end(t, ci, cm, n)
+        let capped_end: u64 = if out_end > cm.abs_row + BLK_MAX_OUTPUT_ROWS {
+            cm.abs_row + BLK_MAX_OUTPUT_ROWS
+        } else {
+            out_end
+        }
+        let output: str = blk_trim_trailing(blk_rows_text(t, cm.abs_row, cm.col, capped_end, out_end_col))
+        out.push(BtBlock { command, output, exit_code })
+        mut_i = next_i
+    }
+    if out.len() <= max_blocks { return out }
+    let start: u64 = out.len() - max_blocks
+    let trimmed: Vec<BtBlock> = Vec.with_capacity<BtBlock>(max_blocks)
+    let k: u64 = start
+    while k < out.len() {
+        trimmed.push(BtBlock {
+            command: out[k].command.clone(),
+            output: out[k].output.clone(),
+            exit_code: out[k].exit_code,
+        })
+        k += 1u64
+    }
+    trimmed
+}
+
+/// Snapshots the focused pane's recent command blocks for the palette's Blocks entries.
+priv fn blk_focused_blocks(m: BtWinModel) -> Vec<BtBlock> {
+    let .Some(pid) = ly_active_pane(m.ws) else { return Vec.new<BtBlock>() }
+    let .Some(pi) = bt_find_pane_idx(m.panes.view_of(), pid) else { return Vec.new<BtBlock>() }
+    blk_list(m.panes[pi].state.term, 12u64)
+}
+
+/// Appends two palette entries per recent block (newest first): copy its output or its command,
+/// with the exit status shown in the shortcut column.
+priv fn blk_append_palette_entries(mut out: Vec<BtPaletteEntry>, blocks: [BtBlock]) {
+    let count: u64 = blocks.len()
+    let k: u64 = 0u64
+    while k < count {
+        let idx: u64 = count - 1u64 - k
+        let command: str = blocks[idx].command
+        if command.len() > 0u64 {
+            let label: str = ch_truncate_utf8(ch_sanitize_title(command), 52u64)
+            let status: str = match blocks[idx].exit_code {
+                .Some(code) => "exit ${code}",
+                .None => "running",
+            }
+            out.push(BtPaletteEntry {
+                title: std.text.concat("Copy Output: ", label.clone()),
+                category: "Block",
+                shortcut: status.clone(),
+                action: BtAction.CopyBlockOutput(idx),
+                theme_idx: .None,
+            })
+            out.push(BtPaletteEntry {
+                title: std.text.concat("Copy Command: ", label),
+                category: "Block",
+                shortcut: status,
+                action: BtAction.CopyBlockCommand(idx),
+                theme_idx: .None,
+            })
+        }
+        k += 1u64
+    }
+}
+
+priv fn blk_last(t: vt.Terminal) -> Option<BtBlock> {
+    let blocks: Vec<BtBlock> = blk_list(t, 1u64)
+    if blocks.len() == 0u64 { return .None }
+    .Some(BtBlock {
+        command: blocks[0u64].command.clone(),
+        output: blocks[0u64].output.clone(),
+        exit_code: blocks[0u64].exit_code,
+    })
+}

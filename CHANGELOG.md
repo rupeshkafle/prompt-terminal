@@ -4,10 +4,22 @@ All notable changes to Prompt are documented here.
 
 ## [Unreleased]
 
+### Added
+- Warp-style command blocks (phase 1): reconstructs each command's line, output, and
+  exit code from `OSC 133` prompt marks. Command palette gains **Copy Last Command**
+  and **Copy Last Command Output** (`copy_last_command`, `copy_last_command_output`
+  bindable actions).
+- Command palette Blocks section lists the focused pane's 12 newest blocks
+  newest-first (`Copy Output: <cmd>` / `Copy Command: <cmd>`, exit status in the
+  shortcut column), so older blocks can be picked without leaving the palette.
+
 ### Changed
-- Bar action capsule now keeps only New Tab and Command Menu; the in-app
-  fullscreen and close-window buttons were removed because window controls
-  belong to the native titlebar and were duplicate chrome inside the window.
+- Linux titlebar is now client-side: Prompt disables the compositor frame
+  (`csd_x11.c` over XCB) and the in-app bar carries Settings, minimize, maximize
+  and close buttons, window drag, double-click maximize and 5pt edge resize.
+- Bar action capsule: non-Linux native-titlebar hosts keep New Tab, Command Menu
+  and Settings; Linux client-side titlebars add minimize, maximize and close.
+  Fullscreen stays in the command menu; the in-app fullscreen button was removed.
 
 ### Fixed
 - Native titlebar, drag-to-move, minimize/maximize and edge resize on GNOME

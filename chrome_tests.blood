@@ -9,6 +9,7 @@ priv fn cht_model() -> BtWinModel {
         ws: move ws, panes: Vec.new<BtPaneEntry>(), cfg: cfg_default(),
         theme: ui.terminal.Theme.dark(), is_dark: true, home: "/home", platform: .MacOs,
         overlay: .None, palette_entries: Vec.new<BtPaletteEntry>(), palette_filtered: Vec.new<u64>(),
+        blocks: Vec.new<BtBlock>(),
         config_error: "", config_warn_count: 0, config_path: "", has_ghostty: false,
         toast: "", bell_flash: false, native_title: "", dirty: false, pending_msgs: Vec.new<BtMsg>(),
     }
@@ -164,6 +165,52 @@ test "chrome height keeps controls available in normal and quick windows" {
     m.is_quick = false
     m.top_inset = 0.0
     assert bt_chrome_bar_height(m) == 52.0
+}
+
+test "native-frame titlebar keeps settings and window controls in the bar" {
+    let m = cht_model()
+    m.native_frame = true
+    m.win_w = BAR_COMPACT_WIDTH_PT
+    assert bt_chrome_bar_height(m) == 52.0
+    let actions_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar").child("bt_bar_actions")
+    let (scene, _) = open_scene(m, 128, .Dark)
+    defer scene.close()
+    assert scene.rect_of(ui.key("bt_root").child("bt_main").child("bt_bar_wrap")) is .Some(_)
+    assert count_buttons(scene, "New Tab") == 1
+    assert count_buttons(scene, "Open Settings") == 1
+    assert count_buttons(scene, "Minimize Window") == 1
+    assert count_buttons(scene, "Maximize Window") == 1
+    assert count_buttons(scene, "Close Window") == 1
+    let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
+    assert actions.w == 192.0
+    scene.invalidate()
+    m.win_w = BAR_COMPACT_WIDTH_PT - 1.0
+    let (scene2, _) = open_scene(m, 128, .Dark)
+    defer scene2.close()
+    assert count_buttons(scene2, "Open Command Menu") == 1
+    assert count_buttons(scene2, "Minimize Window") == 1
+    assert count_buttons(scene2, "Maximize Window") == 1
+    assert count_buttons(scene2, "Close Window") == 1
+    assert count_buttons(scene2, "New Tab") == 0
+    let .Some(actions2) = scene2.rect_of(actions_id) else { assert false; return }
+    assert actions2.w == 128.0
+}
+
+test "csd edge hit zones map corners and sides, and ignore non-native windows" {
+    let m = cht_model()
+    m.win_w = 800.0
+    m.win_h = 600.0
+    assert csd_edge_at(m, 2.0, 2.0) is .None
+    m.native_frame = true
+    assert csd_edge_at(m, 2.0, 2.0) == .Some(0)
+    assert csd_edge_at(m, 400.0, 2.0) == .Some(1)
+    assert csd_edge_at(m, 798.0, 2.0) == .Some(2)
+    assert csd_edge_at(m, 798.0, 300.0) == .Some(3)
+    assert csd_edge_at(m, 798.0, 598.0) == .Some(4)
+    assert csd_edge_at(m, 400.0, 598.0) == .Some(5)
+    assert csd_edge_at(m, 2.0, 598.0) == .Some(6)
+    assert csd_edge_at(m, 2.0, 300.0) == .Some(7)
+    assert csd_edge_at(m, 400.0, 300.0) is .None
 }
 
 test "chrome background opacity clamps, uses the glass default and recovers from NaN" {
@@ -821,13 +868,14 @@ test "command palette button shows once in a wide bar and hides below the compac
         defer scene.close()
         assert count_buttons(scene, "New Tab") == (if wide { 1u64 } else { 0u64 })
         assert count_buttons(scene, "Open Command Menu") == 1
+        assert count_buttons(scene, "Open Settings") == (if wide { 1u64 } else { 0u64 })
         // Window controls live in the native titlebar, never duplicated inside the bar.
         assert count_buttons(scene, "Fullscreen") == 0
         assert count_buttons(scene, "Exit Fullscreen") == 0
         assert count_buttons(scene, "Close Window") == 0
 
         let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
-        assert actions.w == (if wide { 64.0 } else { 32.0 })
+        assert actions.w == (if wide { 96.0 } else { 32.0 })
         assert actions.x + actions.w == m.win_w - CH_BAR_PAD_PT
         let button = scene.rect_of(actions_id.child("command_palette"))
         if !wide {
@@ -844,7 +892,7 @@ test "command palette button shows once in a wide bar and hides below the compac
     }
 }
 
-test "wide chrome leaves window controls to the native titlebar" {
+test "wide chrome hides window controls when Prompt does not draw the titlebar" {
     let actions_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar").child("bt_bar_actions")
     let m = cht_model()
     m.top_inset = BT_TABBAR_H_PT
@@ -1467,6 +1515,7 @@ priv fn cht_step_win(mut win: BtWin, text: ui.OutlineText) {
 }
 
 test "Settings host key events drive a focused opacity slider and keep Escape closing" {
+    provide { BtCsdSys } {
     let slider_id = ui.key("bt_root").child("bt_set_overlay").child("anchor").child("shadow").child("card")
         .child("pane_wrap").child("pane").child("body")
         .child(ch_settings_tab_label(.Appearance)).child("appearance")
@@ -1495,6 +1544,7 @@ test "Settings host key events drive a focused opacity slider and keep Escape cl
         assert (app.cfg.background_opacity - 1.0).abs() < 0.001
         assert bt_handle_host_event(mut app, 1, dmtm_host_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ESCAPE, 0), "", mux, 5)
         assert app.wins[0].model.overlay is .None
+    }
     }
 }
 
@@ -1607,6 +1657,7 @@ test "Windows presets and effective option_as_alt match host platform" {
 }
 
 test "Settings sanitizes preset labels and scopes theme_filter to the open overlay" {
+    provide { BtCsdSys } {
     assert ch_preset_label(.Font, "", .MacOs) == "System Mono"
     assert ch_preset_label(.Font, "\u{202e}\x00\u{009b}\u{2066}", .MacOs) == "System Mono"
     assert ch_preset_label(.Font, "Jet\x00\u{202e}\u{0085}Mono\n", .MacOs) == "Jet  Mono"
@@ -1654,5 +1705,6 @@ test "Settings sanitizes preset labels and scopes theme_filter to the open overl
         assert app.wins[0].model.overlay is .None
         bt_open_settings(mut app.wins[0])
         assert app.wins[0].model.overlay is .Settings { tab: .Appearance, theme_filter: .None }
+    }
     }
 }

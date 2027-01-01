@@ -42,12 +42,21 @@ Package {
             "blood_win_set_titlebar",
             "setenv",
             "unsetenv",
+            "prompt_csd_apply",
+            "prompt_csd_move",
+            "prompt_csd_resize",
+            "prompt_csd_toggle_maximize",
+            "prompt_csd_minimize",
             "AttachConsole",
             "GetStdHandle",
             "SetStdHandle",
         ]
         windows: Link {
             ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+        linux: Link {
+            c_sources: ["csd_x11.c"]
+            libs: ["xcb"]
         }
     }
 }
