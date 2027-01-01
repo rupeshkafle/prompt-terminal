@@ -461,6 +461,16 @@ priv fn dm_try_bind_bold_italic(mut sh: ui.Window) -> u8 needs { ui.WindowHost }
     ui.FACE_MONO
 }
 
+/// Binds a symbol-capable face for the chrome icon table so the Unicode fallbacks render on
+/// systems whose UI fallback font lacks them (e.g. Noto Sans-only Fedora installs).
+priv fn bt_icon_face(mut sh: ui.Window) -> u8 needs { ui.WindowHost } {
+    let slot: u8 = ui.FACE_USER + 4u8
+    if sh.font(slot, "Symbola", 0u8) { return slot }
+    if sh.font(slot, "Adwaita Mono", 0u8) { return slot }
+    if sh.font(slot, "Noto Sans Symbols2", 0u8) { return slot }
+    ui.FACE_MEDIUM
+}
+
 priv fn dm_read_ime(sh: ui.Window, ev: ui.engine.HostEvent) -> str needs { ui.WindowHost } {
     if (ev.kind != ui.engine.EV_PREEDIT && ev.kind != ui.engine.EV_COMMIT) || !sh.has_cap(ui.CAP_IME) {
         return ""
@@ -3506,6 +3516,7 @@ priv fn bt_open_window_result(
     let model: BtWinModel = BtWinModel {
         win_id,
         is_quick,
+        icon_face: bt_icon_face(mut sh),
         is_focused: !is_quick,
         win_w,
         win_h,
@@ -5042,6 +5053,7 @@ priv fn bt_handle_msg(
         }
         .ReloadConfig => bt_reload_config(mut app, win_id, mux, now_ns, true),
         .ToggleFullscreenWindow => bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns),
+        .CloseWindow => bt_request_close_window(mut app, win_id, mux),
         .PalettePick(row_idx) => {
             let picked: Option<(BtAction, Option<u64>)> = if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
                 if row_idx < app.wins[wi].model.palette_filtered.len() {

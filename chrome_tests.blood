@@ -821,9 +821,10 @@ test "command palette button shows once in a wide bar and hides below the compac
         assert count_buttons(scene, "New Tab") == (if wide { 1u64 } else { 0u64 })
         assert count_buttons(scene, "Open Command Menu") == 1
         assert count_buttons(scene, "Fullscreen") == (if wide { 1u64 } else { 0u64 })
+        assert count_buttons(scene, "Close Window") == (if wide { 1u64 } else { 0u64 })
 
         let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
-        assert actions.w == (if wide { 96.0 } else { 32.0 })
+        assert actions.w == (if wide { 128.0 } else { 32.0 })
         assert actions.x + actions.w == m.win_w - CH_BAR_PAD_PT
         let button = scene.rect_of(actions_id.child("command_palette"))
         if !wide {
@@ -851,6 +852,11 @@ test "wide chrome exposes a fullscreen action button" {
     click_center(mut scene, mut m, fullscreen)
     assert m.pending_msgs.len() == 1
     assert m.pending_msgs[0] == .ToggleFullscreenWindow
+    let .Some(close) = scene.rect_of(actions_id.child("close_window")) else { assert false; return }
+    m.pending_msgs.clear()
+    click_center(mut scene, mut m, close)
+    assert m.pending_msgs.len() == 1
+    assert m.pending_msgs[0] == .CloseWindow
 }
 
 test "a bar too narrow for its title drops it and keeps the actions on screen" {
