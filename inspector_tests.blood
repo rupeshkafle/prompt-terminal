@@ -173,7 +173,7 @@ test "inspector formats default, ANSI, palette and RGB colors" {
 
 test "inspector captures live terminal state, sanitizes metadata and reads primary scrollback on alt screen" {
     let term: vt.Terminal = vt.Terminal.new(4u64, 40u64)
-    term.feed_str("\x1b]0;  p\u{202E}rompt\u{2069}\u{0085}dev  \x07")
+    term.feed_str("\x1b]0;  b\u{202E}term\u{2069}\u{0085}dev  \x07")
     term.feed_str("\x1b]7;file:///tmp/work\x07")
     term.feed_str("\x1b[?2004h\x1b[?1000;1006h")
     term.feed_str("\x1b[1;1H\x1b]8;id=l1;https://example.com\x07\x1b[1;38;2;255;85;0mA\x1b[0m\x1b]8;;\x07\x1b[1;1H")

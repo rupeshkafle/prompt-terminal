@@ -109,7 +109,7 @@ priv const TAB_PROGRESS_INSET_PT: f32 = 16.0
 priv const TRAFFIC_LIGHT_PADDING_PT: f32 = 92.0
 priv const CH_BAR_PAD_PT: f32 = 12.0
 priv const BAR_GAP_PT: f32 = 10.0
-/// Narrow bars keep only the menu control.
+/// Windows narrower than this keep only the New Tab button.
 priv const BAR_COMPACT_WIDTH_PT: f32 = 520.0
 /// Space around each round button in the action cluster.
 priv const ACTION_INSET_PT: f32 = 2.0
@@ -200,7 +200,6 @@ priv enum BtMsg {
     RevealConfig,
     ReloadConfig,
     PalettePick(u64),
-    ToggleFullscreenWindow,
     ConfirmAccept,
     ConfirmCancel,
 }
@@ -252,7 +251,6 @@ priv struct BtWinModel {
     toast: str,
     bell_flash: bool,
     native_title: str,
-    is_fullscreen: bool = false,
     dirty: bool,
     pending_msgs: Vec<BtMsg>,
     /// Trailing width in logical points reserved for host-drawn Windows 11 caption buttons (`0.0` elsewhere).
@@ -291,11 +289,13 @@ priv fn ch_overlay_top_pad(m: BtWinModel) -> f32 {
 /// Returns the logical height in points of the top titlebar / tab bar for `m`.
 priv fn bt_chrome_bar_height(m: BtWinModel) -> f32 {
     if m.is_quick {
-        CH_QUICK_TABBAR_H_PT
+        if m.ws.tabs.len() > 1u64 { CH_QUICK_TABBAR_H_PT } else { 0.0 }
     } else if ch_has_right_caption(m) {
         BT_WIN_TABBAR_H_PT
-    } else {
+    } else if m.top_inset > 0.0 || m.ws.tabs.len() > 1u64 {
         BT_TABBAR_H_PT
+    } else {
+        0.0
     }
 }
 
@@ -885,37 +885,37 @@ priv fn ch_symbol(
         // Keep icon-only actions legible on hosts without a symbols atlas.
         let glyph: str = match symbol {
             "plus" | "plus.square.on.square" | "plus.rectangle.on.rectangle" => "+",
-            "gearshape" => "S",
-            "xmark" | "xmark.square" | "xmark.rectangle" => "x",
-            "magnifyingglass" => "Find",
-            "arrow.clockwise" => "R",
-            "checkmark.circle.fill" | "checkmark" => "OK",
+            "gearshape" => "⚙",
+            "xmark" | "xmark.square" | "xmark.rectangle" => "×",
+            "magnifyingglass" => "⌕",
+            "arrow.clockwise" => "↻",
+            "checkmark.circle.fill" | "checkmark" => "✓",
             "exclamationmark.triangle.fill" => "!",
             "info.circle.fill" => "i",
-            "return" => "CR",
-            "command" | "keyboard" => "...",
+            "return" => "↩",
+            "command" | "keyboard" => "⌘",
             "textformat" | "textformat.size" | "textformat.size.larger" | "textformat.size.smaller" => "A",
             "terminal" => ">",
-            "doc.on.clipboard" => "Copy",
-            "power" => "Q",
-            "circle.lefthalf.filled" => "Half",
-            "slider.horizontal.3" => "Set",
-            "arrow.right" | "arrow.right.to.line" => ">",
-            "arrow.left" | "arrow.left.to.line" => "<",
-            "arrow.up" | "arrow.up.to.line" | "chevron.up" => "^",
-            "arrow.down" | "arrow.down.to.line" | "chevron.down" => "v",
-            "arrow.left.and.right" => "H",
-            "arrow.up.and.down" => "V",
-            "square.split.2x1" | "rectangle.split.2x1" => "][",
-            "square.split.1x2" | "rectangle.split.1x2" => "||",
+            "doc.on.clipboard" => "▤",
+            "power" => "⏻",
+            "circle.lefthalf.filled" => "◐",
+            "slider.horizontal.3" => "≡",
+            "arrow.right" | "arrow.right.to.line" => "→",
+            "arrow.left" | "arrow.left.to.line" => "←",
+            "arrow.up" | "arrow.up.to.line" | "chevron.up" => "↑",
+            "arrow.down" | "arrow.down.to.line" | "chevron.down" => "↓",
+            "arrow.left.and.right" => "↔",
+            "arrow.up.and.down" => "↕",
+            "square.split.2x1" | "rectangle.split.2x1" => "◫",
+            "square.split.1x2" | "rectangle.split.1x2" => "⊟",
             "equal.square" => "=",
-            "doc.on.doc" | "rectangle.stack" => "Copy",
-            "arrow.up.left.and.arrow.down.right" => "[]",
-            "macwindow.badge.plus" => "Win",
-            "trash" => "Del",
-            "chevron.left" => "<",
-            "chevron.right" => ">",
-            _ => "?",
+            "doc.on.doc" | "rectangle.stack" => "▣",
+            "arrow.up.left.and.arrow.down.right" => "⤢",
+            "macwindow.badge.plus" => "⊞",
+            "trash" => "⌫",
+            "chevron.left" => "‹",
+            "chevron.right" => "›",
+            _ => "◇",
         }
         // Linux and Windows truncate single-line runs wider than boxes past 20 pt, so scale large
         // fallback glyphs down to stay comfortably inside the box.
@@ -1047,7 +1047,6 @@ priv struct BarMetrics {
     priv drag_gap: f32,
     priv pill_height: f32,
     priv actions_width: f32,
-    priv action_count: u64,
     priv compact: bool,
 }
 
@@ -1059,12 +1058,7 @@ priv fn bar_metrics(m: BtWinModel) -> BarMetrics {
     let right_cap = ch_has_right_caption(m)
     let pill_height: f32 = if m.is_quick || right_cap { 28.0 } else { 32.0 }
     let compact = width_known(m) && m.win_w < BAR_COMPACT_WIDTH_PT
-    let action_count: u64 = if !width_known(m) || compact {
-        1u64
-    } else {
-        3u64
-    }
-    let buttons: f32 = action_count.to_f32()
+    let buttons: f32 = if compact { 1.0 } else { 3.0 }
     let left_padding = if !right_cap && m.top_inset > 0.0 && !m.is_quick {
         TRAFFIC_LIGHT_PADDING_PT
     } else {
@@ -1086,7 +1080,6 @@ priv fn bar_metrics(m: BtWinModel) -> BarMetrics {
         drag_gap,
         pill_height,
         actions_width: pill_height * buttons,
-        action_count,
         compact,
     }
 }
@@ -1107,7 +1100,7 @@ priv fn bar_track_border(pal: ChPalette, tone: BarTone) -> ui.Color {
     }
 }
 
-priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone, is_fullscreen: bool) {
+priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone) {
     let ground = bar_ground(pal, 0.72)
     let face = if tone is .Quiet { tinted(pal, ground, 0.018, 0.022) } else { bar_track_fill(pal) }
     let ink = if tone is .Quiet { ch_muted(pal) } else { bar_ink(pal) }
@@ -1120,13 +1113,10 @@ priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetri
             border: .Some(bar_track_border(pal, tone)), border_w: HAIRLINE_PT,
         }),
     }) { mut v =>
-        if bar.action_count >= 3u64 {
-            ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink)
-        }
-        ch_bar_button(mut v, "command_palette", pal, "command", "Open Command Menu", .OpenPalette, size, 12.5, face, ink)
-        if bar.action_count >= 3u64 {
-            let win_label: str = if is_fullscreen { "Exit Fullscreen" } else { "Fullscreen" }
-            ch_bar_button(mut v, "toggle_fullscreen", pal, "arrow.up.left.and.arrow.down.right", win_label, .ToggleFullscreenWindow, size, 11.5, face, ink)
+        ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink)
+        if !bar.compact {
+            ch_bar_button(mut v, "command_palette", pal, "command", "Command Palette", .OpenPalette, size, 12.5, face, ink)
+            ch_bar_button(mut v, "open_settings", pal, "gearshape", "Open Settings", .OpenSettings, size, 13.0, face, ink)
         }
     }
 }
@@ -1224,7 +1214,7 @@ priv fn bt_draw_tab_bar(m: BtWinModel, pal: ChPalette, bar_h: f32, mut v: ui.Vie
                 })
                 v.decorative()
             }
-            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active }, m.is_fullscreen)
+            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active })
         }
         v.col("bt_bar_bottom", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v =>
             v.decorative()
@@ -1838,7 +1828,7 @@ priv fn ch_command_symbol(action: BtAction) -> str {
         .FontIncrease => "textformat.size.larger",
         .FontDecrease => "textformat.size.smaller",
         .FontReset => "textformat.size",
-        .Unbound | .OpenPalette | .SendText(_) | .RunWorkflow(_) => "command",
+        .Unbound | .OpenPalette | .SendText(_) => "command",
     }
 }
 
@@ -3435,7 +3425,7 @@ priv fn confirm_heading(kind: BtConfirmKind) -> str {
         .ClosePane(_) => "Close pane?",
         .CloseTab(_) => "Close tab?",
         .CloseWindow => "Close window?",
-        .QuitApp => "Quit Prompt?",
+        .QuitApp => "Quit Blood Terminal?",
         .ImportGhostty => "Replace existing config?",
         .ClipboardWrite => "Allow clipboard write?",
     }
