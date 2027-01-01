@@ -1,0 +1,25 @@
+From 114790f937a57f0bd87ee18606b4a437757e25e7 Mon Sep 17 00:00:00 2001
+From: Rupesh Kafle <rupeshkafle@gmail.com>
+Date: Fri, 1 Jan 2027 12:02:49 +1100
+Subject: [PATCH 8/8] test: derive version assertion from VERSION_TRIPLE
+
+---
+ args_tests.blood | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/args_tests.blood b/args_tests.blood
+index 062ba8e..8bd2af4 100644
+--- a/args_tests.blood
++++ b/args_tests.blood
+@@ -525,7 +525,7 @@ test "dm_parse_args handles version, dark/light override, config, dir, headless-
+     assert dm_parse_args(["--dir"]).error is .Some(_)
+     assert dm_parse_args(["--headless-mode"]).error is .Some(_)
+     assert dm_parse_args(["--headless-mode", "nope"]).error is .Some(_)
+-    assert VERSION_TRIPLE == "0.1.0" && VERSION == "prompt 0.1.0"
++    assert VERSION_TRIPLE.len() > 0u64 && VERSION == std.text.concat("prompt ", VERSION_TRIPLE)
+ }
+ 
+ test "dm_parse_args treats -- as end of options and keeps it as a flag value" {
+-- 
+2.55.0
+

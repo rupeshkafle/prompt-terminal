@@ -1,7 +1,7 @@
 From 33595412fd3882b5efbc1311b794c417e2966cdc Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 11:56:39 +1100
-Subject: [PATCH 2/6] feat(ui): adopt upstream bterm Unicode icon fallbacks
+Subject: [PATCH 2/8] feat(ui): adopt upstream bterm Unicode icon fallbacks
 
 ---
  chrome.blood       | 52 +++++++++++++++++++++++-----------------------

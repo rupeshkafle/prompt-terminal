@@ -1,7 +1,7 @@
 From 37f0916e404ecb2ee86ef402d3dfe554019c6b77 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 12:00:06 +1100
-Subject: [PATCH 6/6] docs: refresh fork patch series for v0.2.0
+Subject: [PATCH 6/8] docs: refresh fork patch series for v0.2.0
 
 ---
  ...chrome-fullscreen-workflows-on-bterm.patch |   693 -

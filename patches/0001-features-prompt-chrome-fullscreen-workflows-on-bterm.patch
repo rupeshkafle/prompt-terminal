@@ -1,7 +1,7 @@
 From 833e1df72fd995eaa1b296e2e7403223659062d4 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 11:48:17 +1100
-Subject: [PATCH 1/6] features: prompt chrome, fullscreen, workflows on bterm
+Subject: [PATCH 1/8] features: prompt chrome, fullscreen, workflows on bterm
  base
 
 ---
