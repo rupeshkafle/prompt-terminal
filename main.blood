@@ -2047,6 +2047,10 @@ priv struct BtWin {
     input_dirty: bool = false,
     has_presented: bool = false,
     last_present_ns: u64 = 0u64,
+    last_bar_click_ns: u64 = 0u64,
+    last_bar_click_x: f32 = 0.0,
+    last_bar_click_y: f32 = 0.0,
+    is_fullscreen: bool = false,
     priv tb_synced: bool = false,
     priv last_tb_h: f32 = 0.0,
     priv last_tb_rects: Vec<f32> = [],
@@ -2069,6 +2073,7 @@ priv struct BtApp {
     cfg: BtConfig,
     cfg_store: BtConfigStore,
     keymap: BtKeymap,
+    workflows: Vec<BtWorkflow>,
     wins: Vec<BtWin>,
     focused_win_id: u64 = 0u64,
     next_win_id: u64 = 1u64,
@@ -2818,8 +2823,11 @@ priv fn bt_refresh_palette_entries_win(
     mut win: BtWin,
     platform: ui.terminal.HostPlatform,
     km: BtKeymap,
+    workflows: [BtWorkflow],
 ) {
-    win.model.palette_entries = km_palette_entries_for(platform, km)
+    let entries: Vec<BtPaletteEntry> = km_palette_entries_for(platform, km)
+    wf_append_palette_entries(mut entries, workflows)
+    win.model.palette_entries = move entries
     let query: str = match win.model.overlay {
         .Palette { query: q, .. } => q.clone(),
         _ => "",
@@ -2830,7 +2838,7 @@ priv fn bt_refresh_palette_entries_win(
 priv fn bt_refresh_palette_entries_all(mut app: BtApp) {
     let i: u64 = 0u64
     while i < app.wins.len() {
-        bt_refresh_palette_entries_win(mut app.wins[i], app.platform, app.keymap)
+        bt_refresh_palette_entries_win(mut app.wins[i], app.platform, app.keymap, app.workflows.view_of())
         i += 1u64
     }
 }
@@ -3467,6 +3475,7 @@ priv fn bt_open_window_result(
     let win_id: u64 = app.next_win_id
     app.next_win_id += 1u64
     let entries: Vec<BtPaletteEntry> = km_palette_entries_for(app.platform, app.keymap)
+    wf_append_palette_entries(mut entries, app.workflows.view_of())
     let filtered: Vec<u64> = km_filter_palette(entries.view_of(), "")
     let scene: ui.Scene<BtMsg> = ui.Scene.open<BtMsg>(1024u64, win_w, win_h)
     scene.prefer(.Instant)
@@ -4367,12 +4376,14 @@ priv fn bt_reload_config(
     }
 }
 
-priv fn bt_open_palette(mut win: BtWin, km: BtKeymap) needs { ui.WindowHost } {
+priv fn bt_open_palette(mut win: BtWin, km: BtKeymap, workflows: [BtWorkflow]) needs { ui.WindowHost } {
     if win.model.overlay is BtOverlay.Palette { .. } {
         win.model.overlay = BtOverlay.None
     } else {
         bt_clear_win_pointer_state(mut win)
-        win.model.palette_entries = km_palette_entries_for(win.model.platform, km)
+        let entries: Vec<BtPaletteEntry> = km_palette_entries_for(win.model.platform, km)
+        wf_append_palette_entries(mut entries, workflows)
+        win.model.palette_entries = move entries
         win.model.palette_filtered = km_filter_palette(win.model.palette_entries.view_of(), "")
         win.model.overlay = BtOverlay.Palette { query: "", selected: 0u64 }
     }
@@ -4709,7 +4720,7 @@ priv fn bt_exec_action(
         .OpenPalette => {
             if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
                 bt_clear_pending_clipboard_if_overlay(mut app, wi)
-                bt_open_palette(mut app.wins[wi], app.keymap)
+                bt_open_palette(mut app.wins[wi], app.keymap, app.workflows.view_of())
             }
         }
         .OpenFind => {
@@ -4758,6 +4769,22 @@ priv fn bt_exec_action(
                             let payload: std.bytes.Bytes = std.bytes.Bytes.new()
                             payload.push_str(app.keymap.send_texts[idx])
                             bt_send_pty_bytes(mut app, mux_id, move payload, mux)
+                        }
+                    }
+                }
+            }
+        }
+        .RunWorkflow(idx) => {
+            if idx < app.workflows.len() {
+                if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
+                    if ly_active_pane(app.wins[wi].model.ws) is .Some(pid) {
+                        if bt_find_pane_idx(app.wins[wi].model.panes.view_of(), pid) is .Some(pi) {
+                            let mux_id: u64 = app.wins[wi].model.panes[pi].mux_id
+                            let payload: std.bytes.Bytes = std.bytes.Bytes.new()
+                            wf_push_palette_text(mut payload, app.workflows[idx])
+                            if payload.len() > 0u64 {
+                                bt_send_pty_bytes(mut app, mux_id, move payload, mux)
+                            }
                         }
                     }
                 }
@@ -4991,6 +5018,7 @@ priv fn bt_handle_msg(
             }
         }
         .ReloadConfig => bt_reload_config(mut app, win_id, mux, now_ns, true),
+        .ToggleFullscreenWindow => bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns),
         .PalettePick(row_idx) => {
             let picked: Option<(BtAction, Option<u64>)> = if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
                 if row_idx < app.wins[wi].model.palette_filtered.len() {
@@ -5280,6 +5308,60 @@ priv fn bt_forward_ev_to_pane(
             bt_dispatch_pane_actions(mut app, win_id, pane_id, mut actions, mux, now_ns, true, true)
         }
     }
+}
+
+priv const BT_DOUBLE_CLICK_NS: u64 = 500_000_000u64
+priv const BT_DOUBLE_CLICK_RADIUS_PT: f32 = 8.0
+
+priv fn bt_bar_contains(rect_opt: Option<ui.Rect>, px: f32, py: f32) -> bool {
+    match rect_opt {
+        .Some(r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h,
+        .None => false,
+    }
+}
+
+priv fn bt_bar_click_is_chrome_control(win: BtWin, px: f32, py: f32) -> bool {
+    let bar_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar")
+    bt_bar_contains(win.scene.rect_of(bar_id.child("bt_bar_actions")), px, py)
+        || bt_bar_contains(win.scene.rect_of(bar_id.child("bt_tabs")), px, py)
+        || bt_bar_contains(win.scene.rect_of(bar_id.child("bt_title")), px, py)
+}
+
+priv fn bt_toggle_fullscreen_window(
+    mut app: BtApp,
+    win_id: u64,
+    mux: view BtMux,
+    now_ns: u64,
+) needs { ui.WindowHost, ui.desktop.Host, pty.PtySys, std.os.Libc, std.Log } {
+    let .Some(wi) = bt_find_win_idx(app.wins.view_of(), win_id) else { return }
+    ui.engine.Backend.fullscreen(mut app.wins[wi].sh)
+    app.wins[wi].is_fullscreen = !app.wins[wi].is_fullscreen
+    app.wins[wi].model.is_fullscreen = app.wins[wi].is_fullscreen
+    app.wins[wi].model.dirty = true
+    bt_set_toast(mut app, win_id, if app.wins[wi].is_fullscreen { "Fullscreen" } else { "Windowed" }, now_ns)
+    bt_sync_window_layout(mut app, win_id, mux, now_ns, false)
+}
+
+priv fn bt_note_bar_double_click(
+    mut win: BtWin,
+    px: f32,
+    py: f32,
+    now_ns: u64,
+) -> bool {
+    let dx: f32 = win.last_bar_click_x - px
+    let dy: f32 = win.last_bar_click_y - py
+    let near: bool = std.f32.abs(dx) <= BT_DOUBLE_CLICK_RADIUS_PT
+        && std.f32.abs(dy) <= BT_DOUBLE_CLICK_RADIUS_PT
+    let age: u64 = now_ns.saturating_sub(win.last_bar_click_ns)
+    let is_double: bool = win.last_bar_click_ns > 0u64 && age > 0u64 && age <= BT_DOUBLE_CLICK_NS && near
+    if is_double {
+        win.last_bar_click_ns = 0u64
+    } else {
+        win.last_bar_click_ns = now_ns
+        win.last_bar_click_x = px
+        win.last_bar_click_y = py
+    }
+    is_double
 }
 
 priv fn bt_handle_overlay_event(
@@ -5706,6 +5788,12 @@ priv fn bt_handle_host_event(
                 return true
             }
             app.wins[wi].chrome_buttons_down = app.wins[wi].chrome_buttons_down & inv_bit
+            if is_left && !bt_bar_click_is_chrome_control(app.wins[wi], px, py) {
+                if bt_note_bar_double_click(mut app.wins[wi], px, py, now_ns) {
+                    bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns)
+                    return true
+                }
+            }
             app.wins[wi].bar_press_active = true
             app.wins[wi].last_ptr_in_bar = true
             let _ = bt_scene_input(mut app.wins[wi], ev, px, py)
@@ -6686,6 +6774,18 @@ priv fn bt_run_app(parsed: DmArgs) -> u8
         .Some(d) => d.clone(),
         .None => "",
     }
+    let loaded_workflows: BtWorkflowLoad = if deterministic_shot || home.is_empty() {
+        BtWorkflowLoad { workflows: Vec.new<BtWorkflow>(), warnings: Vec.new<str>() }
+    } else {
+        match wf_workflows_dir() {
+            .Some(dir) => wf_load_dir(dir),
+            .None => BtWorkflowLoad { workflows: Vec.new<BtWorkflow>(), warnings: Vec.new<str>() },
+        }
+    }
+    let BtWorkflowLoad { workflows, warnings } = move loaded_workflows
+    for warning in move warnings {
+        cfg_store.warnings.push(warning)
+    }
     let app: BtApp = BtApp {
         is_demo,
         is_headless,
@@ -6701,6 +6801,7 @@ priv fn bt_run_app(parsed: DmArgs) -> u8
         cfg: move cfg,
         cfg_store: move cfg_store,
         keymap: move keymap,
+        workflows: move workflows,
         wins: Vec.new<BtWin>(),
         hotkey_raw: "",
         inline_locals: Vec.new<BtInlineLocal>(),

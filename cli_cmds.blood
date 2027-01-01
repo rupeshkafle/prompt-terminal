@@ -35,7 +35,7 @@ priv fn bt_parse_cli_cmd(arg: str) -> Option<BtCliCmd> {
 
 /// Returns the formatted single-line `+version` banner.
 priv fn bt_fmt_cli_version() -> str {
-    "Blood Terminal (prompt) ${VERSION_TRIPLE}\n"
+    "Prompt (prompt) ${VERSION_TRIPLE}\n"
 }
 
 /// Formats built-in themes from `BT_THEME_NAMES` / `BT_THEME_IS_DARK`, optionally filtered by
@@ -238,6 +238,7 @@ priv fn bt_action_name(action: BtAction) -> Option<str> {
         .JumpPrevPrompt => BtAction.JumpPrevPrompt,
         .JumpNextPrompt => BtAction.JumpNextPrompt,
         .ClearScrollback => BtAction.ClearScrollback,
+        .RunWorkflow(_) => return .None,
         .SendText(_) => BtAction.SendText(0u64),
     }
     match cli_lookup_action_idx(canonical) {
