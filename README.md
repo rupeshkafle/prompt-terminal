@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Fedora-orange?style=for-the-badge&logo=linux&logoColor=white" alt="Linux and Fedora" />
     <img src="https://img.shields.io/badge/Blood-0.0.28-informational?style=for-the-badge&labelColor=111&color=00A67E" alt="Blood 0.0.28" />
-    <img src="https://img.shields.io/badge/tests-167%2F167-brightgreen?style=for-the-badge" alt="167 of 167 tests pass" />
+    <img src="https://img.shields.io/badge/tests-172%2F172-brightgreen?style=for-the-badge" alt="172 of 172 tests pass" />
   </p>
   <p>
     <img src="https://img.shields.io/badge/UI-Wayland%20%7C%20X11%20fallback-blue?style=flat-square" alt="Wayland and X11" />
@@ -55,7 +55,17 @@ capsule:
 
 - `+` — New Tab
 - `⌘` — Command Menu
-- `⤢` — toggle Fullscreen
+
+Window controls (minimize, maximize, close) come from the native titlebar;
+fullscreen stays available from the command menu, keyboard, and double-clicking
+the in-app bar.
+
+On KDE Wayland the server-side frame is requested directly. GNOME's Wayland
+compositor does not implement `zxdg_decoration_manager_v1`, so when XWayland
+is available Prompt opens the window through X11 and GNOME draws the native
+frame and resize borders; shells launched inside Prompt still receive the
+original `WAYLAND_DISPLAY` value. On a Wayland-only session without XWayland
+Prompt falls back to the plain Wayland surface (no compositor decoration).
 
 Double-click the in-app titlebar/tab bar to toggle fullscreen; double-clicking
 the native title bar maximizes via the compositor.

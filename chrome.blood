@@ -1068,7 +1068,7 @@ priv fn bar_metrics(m: BtWinModel) -> BarMetrics {
     let action_count: u64 = if !width_known(m) || compact {
         1u64
     } else {
-        4u64
+        2u64
     }
     let buttons: f32 = action_count.to_f32()
     let left_padding = if !right_cap && m.top_inset > 0.0 && !m.is_quick {
@@ -1113,7 +1113,9 @@ priv fn bar_track_border(pal: ChPalette, tone: BarTone) -> ui.Color {
     }
 }
 
-priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone, is_fullscreen: bool) {
+/// Bar action capsule: new tab and the command menu. Window controls (close, minimize,
+/// maximize/fullscreen) belong to the native titlebar so they are not duplicated in the bar.
+priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetrics, tone: BarTone) {
     let ground = bar_ground(pal, 0.72)
     let face = if tone is .Quiet { tinted(pal, ground, 0.018, 0.022) } else { bar_track_fill(pal) }
     let ink = if tone is .Quiet { ch_muted(pal) } else { bar_ink(pal) }
@@ -1126,15 +1128,10 @@ priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetri
             border: .Some(bar_track_border(pal, tone)), border_w: HAIRLINE_PT,
         }),
     }) { mut v =>
-        if bar.action_count >= 4u64 {
+        if bar.action_count >= 2u64 {
             ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink, pal.icon_face)
         }
         ch_bar_button(mut v, "command_palette", pal, "command", "Open Command Menu", .OpenPalette, size, 12.5, face, ink, pal.icon_face)
-        if bar.action_count >= 4u64 {
-            let win_label: str = if is_fullscreen { "Exit Fullscreen" } else { "Fullscreen" }
-            ch_bar_button(mut v, "toggle_fullscreen", pal, "arrow.up.left.and.arrow.down.right", win_label, .ToggleFullscreenWindow, size, 11.5, face, ink, pal.icon_face)
-            ch_bar_button(mut v, "close_window", pal, "xmark", "Close Window", .CloseWindow, size, 12.0, face, ink, pal.icon_face)
-        }
     }
 }
 
@@ -1231,7 +1228,7 @@ priv fn bt_draw_tab_bar(m: BtWinModel, pal: ChPalette, bar_h: f32, mut v: ui.Vie
                 })
                 v.decorative()
             }
-            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active }, m.is_fullscreen)
+            ch_draw_bar_actions(mut v, pal, bar, if tab_count <= 1u64 { .Quiet } else { .Active })
         }
         v.col("bt_bar_bottom", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v =>
             v.decorative()

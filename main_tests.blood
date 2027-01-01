@@ -2085,3 +2085,16 @@ test "fatal startup stderr attaches parent console before writing and surfaces t
         }
     }
 }
+
+test "gnome wayland with XWayland prefers the X11 native window frame" {
+    if !(std.os.target() is .Linux) { return }
+    assert dm_wants_x11_native_frame(.Some("GNOME"), .Some("wayland-0"), .Some(":0"))
+    assert dm_wants_x11_native_frame(.Some("ubuntu:GNOME"), .Some("wayland-0"), .Some(":0"))
+    assert dm_wants_x11_native_frame(.Some("gnome"), .Some("wayland-0"), .Some(":0"))
+    assert !dm_wants_x11_native_frame(.Some("GNOME"), .Some("wayland-0"), .None)
+    assert !dm_wants_x11_native_frame(.Some("GNOME"), .None, .Some(":0"))
+    assert !dm_wants_x11_native_frame(.Some("GNOME"), .Some(""), .Some(":0"))
+    assert !dm_wants_x11_native_frame(.Some("GNOME"), .Some("wayland-0"), .Some(""))
+    assert !dm_wants_x11_native_frame(.Some("KDE"), .Some("wayland-0"), .Some(":0"))
+    assert !dm_wants_x11_native_frame(.None, .Some("wayland-0"), .Some(":0"))
+}

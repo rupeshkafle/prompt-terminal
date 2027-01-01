@@ -39,6 +39,15 @@ priv shareable extern service DmHostPostSys {
     fn post_event(host: u64, kind: u64, mods: u64, a: i64, b: i64) -> u64 = "blood_ui_post_event"
 }
 
+// libc process environment: the Linux UI host picks its backend from `getenv("WAYLAND_DISPLAY")`
+// at `Window.open`, and `std.sys.Env` is read-only, so the GNOME XWayland fallback flips it here
+// and restores it right after the window is created.
+@target(os: "linux")
+priv extern service BtProcessEnvSys {
+    fn setenv(name: std.ffi.CStr, value: std.ffi.CStr, overwrite: i32) -> i32 = "setenv"
+    fn unsetenv(name: std.ffi.CStr) -> i32 = "unsetenv"
+}
+
 /// Non-null Win32 handle/pointer crossing `BtWinHostSys` as LLVM `ptr`, matching `std.rt.WinPtr`
 /// and `C_RT_SIGS` (`GetStdHandle` / `SetStdHandle`).
 @derive(Copy)
@@ -142,6 +151,56 @@ priv fn bt_write_fatal_stderr(text: str) needs { BtConsoleHost, std.sys.Stdio } 
     let body = std.text.strip_suffix(text, "\n") ?? text
     let clean = dm_sanitize_line_bounded(body, bt_FATAL_STDERR_MAX_BYTES, false)
     dm_write_stderr(std.text.concat(clean, "\n"))
+}
+
+/// GNOME's Wayland compositor does not advertise `zxdg_decoration_manager_v1`, so the Linux UI
+/// host's server-side decoration request is ignored and the window has no titlebar, drag area or
+/// edge-resize borders. With XWayland available (`DISPLAY`), opening the window on X11 restores
+/// GNOME's native frame (titlebar, minimize/maximize/close, drag-move, edge resize).
+priv fn dm_wants_x11_native_frame(
+    desktop: Option<str>,
+    wayland_display: Option<str>,
+    display: Option<str>,
+) -> bool {
+    if !(std.os.target() is .Linux) { return false }
+    let desktop_name: str = match desktop {
+        .Some(v) => v,
+        .None => return false,
+    }
+    if !(std.text.contains(desktop_name, "GNOME") || std.text.contains(desktop_name, "gnome")) {
+        return false
+    }
+    match (wayland_display, display) {
+        (.Some(wl), .Some(x)) => wl.len > 0u64 && x.len > 0u64,
+        _ => false,
+    }
+}
+
+/// Hides `WAYLAND_DISPLAY` from the Linux UI host for the rest of this process so every
+/// `ui.Window.open` selects the X11 host. Preserves the value in `PROMPT_WAYLAND_DISPLAY` so
+/// spawned shells get it back through the PTY env overlay.
+priv fn dm_apply_x11_native_frame_env() needs { BtProcessEnvSys, std.sys.Env } {
+    let wl: Option<str> = std.sys.Env.var_non_empty("WAYLAND_DISPLAY")
+    if !dm_wants_x11_native_frame(
+        std.sys.Env.var_non_empty("XDG_CURRENT_DESKTOP"),
+        wl,
+        std.sys.Env.var_non_empty("DISPLAY"),
+    ) {
+        return
+    }
+    match wl {
+        .Some(v) => {
+            provide { std.mem.Arena } {
+                let _ = try {
+                    BtProcessEnvSys.setenv(c"PROMPT_WAYLAND_DISPLAY", std.ffi.CStr.from_str(v)?, 1)
+                } catch {
+                    std.Malformed { .. } => 0i32
+                }
+            }
+        }
+        .None => {}
+    }
+    let _ = BtProcessEnvSys.unsetenv(c"WAYLAND_DISPLAY")
 }
 
 priv fn bt_window_surface_mode(is_headless: bool, is_quick: bool, is_windows: bool, init_bar_h: f32) -> ui.SurfaceMode {
@@ -6943,6 +7002,7 @@ pub fn main() -> u8 {
         ui.desktop.DesktopSys,
         DmHostPostSys,
         BtWinHostSys,
+        BtProcessEnvSys,
         std.tasks.Tasks = std.tasks.PoolTasks,
     } {
         provide { http.DnsLookup, ui.desktop.Host.Live, BtConsoleHost.Live } {
@@ -6953,6 +7013,9 @@ pub fn main() -> u8 {
                     let parsed: DmArgs = dm_parse_args(words)
                     if (parsed.error is .None) && (parsed.show_help || parsed.show_version || (parsed.screenshot is .Some(_))) {
                         bt_win_attach_parent_console(.All)
+                    }
+                    if (parsed.error is .None) && (parsed.screenshot is .None) {
+                        dm_apply_x11_native_frame_env()
                     }
                     dm_run(parsed)
                 }

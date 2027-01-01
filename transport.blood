@@ -776,6 +776,13 @@ priv fn dm_open_transport_in(
             let shell: str = dm_resolve_local_shell(is_win)
             let shell_cmd: std.sys.Command = dm_local_shell_command(shell, command, is_win)
             let (extra_env, bash_rc) = bt_prepare_shell_env(shell, command, enable_shell_integration, login_shell)
+            // On GNOME Wayland the app opens its window through XWayland and removed WAYLAND_DISPLAY
+            // from the process environment; give shells the real value back.
+            let saved_wayland: Option<str> = if is_win {
+                .None
+            } else {
+                std.sys.Env.var_non_empty("PROMPT_WAYLAND_DISPLAY")
+            }
             if command.is_empty() && !is_win {
                 let kind: Option<ui.terminal.ShellKind> = bt_detect_shell_kind(shell)
                 if bash_rc is .Some(rc_path) {
@@ -789,6 +796,13 @@ priv fn dm_open_transport_in(
             let scrub: BtEnvScrub = bt_scrub_shell_env(env)
             extra_env.append_move(move scrub.pin)
             let unset_env: Vec<str> = move scrub.unset
+            match saved_wayland {
+                .Some(saved_wl) => {
+                    extra_env.push(("WAYLAND_DISPLAY", saved_wl))
+                    unset_env.push("PROMPT_WAYLAND_DISPLAY".clone())
+                }
+                .None => {}
+            }
             let spawn_cwd: str = if interactive && cwd.is_empty() {
                 let proc_cwd: str = (try std.sys.Fs.resolve(".")).ok() ?? ""
                 bt_default_root_cwd(proc_cwd, std.path.host_flavor())

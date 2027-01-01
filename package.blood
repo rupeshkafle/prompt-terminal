@@ -40,6 +40,8 @@ Package {
             "blood_ui_post_event",
             "blood_win_hwnd_for_host",
             "blood_win_set_titlebar",
+            "setenv",
+            "unsetenv",
             "AttachConsole",
             "GetStdHandle",
             "SetStdHandle",

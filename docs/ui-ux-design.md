@@ -44,8 +44,11 @@ Action capsule:
 ```text
 [+] new tab
 [...] command menu
-[] fullscreen toggle
 ```
+
+Window controls (close, minimize, maximize) live in the native titlebar, not in
+the in-app bar. Fullscreen stays in the command menu, keyboard shortcuts, and
+titlebar double-click.
 
 At widths below 520 pt, the capsule collapses to one menu control.
 
@@ -121,13 +124,13 @@ Future: draw vector controls from primitive boxes or bundle a small Prompt icon 
 Implemented:
 
 - double-click titlebar toggles fullscreen
-- top-bar fullscreen button toggles fullscreen
-- accessible labels: `Fullscreen` and `Exit Fullscreen`
+- window controls (close, minimize, maximize) are left to the native titlebar; the in-app bar no longer duplicates them
+- accessible labels: `New Tab` and `Open Command Menu`
 
 Known constraint:
 
 - Blood's public app-facing API currently exposes fullscreen, not native XDG maximize/iconify state.
-- Native GNOME/KDE decorations may still provide maximize and minimize.
+- GNOME's Wayland compositor exposes no `zxdg_decoration_manager_v1`, so on GNOME Wayland Prompt opens through XWayland when `DISPLAY` is present, which restores the native titlebar and edge resize. KDE Wayland gets the server-side frame directly.
 - In-window native-style maximize/minimize buttons should be added only when the host API can report and control those states reliably.
 
 Recommended next API path:

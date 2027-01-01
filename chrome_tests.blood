@@ -361,7 +361,8 @@ test "chrome bar buttons expose accessible labels and long paths/errors keep tra
     let bspoken = std.text.from_utf8_slice(bbytes.view_of()) ?? ""
     assert count_button_label(bnodes.view_of(), bbytes.view_of(), "New Tab") == 1
     assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Open Command Menu") == 1
-    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Fullscreen") == 1
+    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Fullscreen") == 0
+    assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Close Window") == 0
     assert count_button_label(bnodes.view_of(), bbytes.view_of(), "Close Tab") == 1
     assert cht_has_selectable_button(bnodes.view_of(), bbytes.view_of(), "Tab 1", false)
     assert cht_has_selectable_button(bnodes.view_of(), bbytes.view_of(), "Tab 2", true)
@@ -820,11 +821,13 @@ test "command palette button shows once in a wide bar and hides below the compac
         defer scene.close()
         assert count_buttons(scene, "New Tab") == (if wide { 1u64 } else { 0u64 })
         assert count_buttons(scene, "Open Command Menu") == 1
-        assert count_buttons(scene, "Fullscreen") == (if wide { 1u64 } else { 0u64 })
-        assert count_buttons(scene, "Close Window") == (if wide { 1u64 } else { 0u64 })
+        // Window controls live in the native titlebar, never duplicated inside the bar.
+        assert count_buttons(scene, "Fullscreen") == 0
+        assert count_buttons(scene, "Exit Fullscreen") == 0
+        assert count_buttons(scene, "Close Window") == 0
 
         let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
-        assert actions.w == (if wide { 128.0 } else { 32.0 })
+        assert actions.w == (if wide { 64.0 } else { 32.0 })
         assert actions.x + actions.w == m.win_w - CH_BAR_PAD_PT
         let button = scene.rect_of(actions_id.child("command_palette"))
         if !wide {
@@ -841,22 +844,19 @@ test "command palette button shows once in a wide bar and hides below the compac
     }
 }
 
-test "wide chrome exposes a fullscreen action button" {
+test "wide chrome leaves window controls to the native titlebar" {
     let actions_id = ui.key("bt_root").child("bt_main").child("bt_bar_wrap").child("bt_bar").child("bt_bar_actions")
     let m = cht_model()
     m.top_inset = BT_TABBAR_H_PT
     m.win_w = BAR_COMPACT_WIDTH_PT
     let (scene, _) = open_scene(m, 128, .Dark)
     defer scene.close()
-    let .Some(fullscreen) = scene.rect_of(actions_id.child("toggle_fullscreen")) else { assert false; return }
-    click_center(mut scene, mut m, fullscreen)
+    assert scene.rect_of(actions_id.child("toggle_fullscreen")) is .None
+    assert scene.rect_of(actions_id.child("close_window")) is .None
+    let .Some(new_tab) = scene.rect_of(actions_id.child("new_tab")) else { assert false; return }
+    click_center(mut scene, mut m, new_tab)
     assert m.pending_msgs.len() == 1
-    assert m.pending_msgs[0] == .ToggleFullscreenWindow
-    let .Some(close) = scene.rect_of(actions_id.child("close_window")) else { assert false; return }
-    m.pending_msgs.clear()
-    click_center(mut scene, mut m, close)
-    assert m.pending_msgs.len() == 1
-    assert m.pending_msgs[0] == .CloseWindow
+    assert m.pending_msgs[0] == .NewTab
 }
 
 test "a bar too narrow for its title drops it and keeps the actions on screen" {

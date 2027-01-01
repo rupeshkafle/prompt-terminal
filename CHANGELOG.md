@@ -2,6 +2,19 @@
 
 All notable changes to Prompt are documented here.
 
+## [Unreleased]
+
+### Changed
+- Bar action capsule now keeps only New Tab and Command Menu; the in-app
+  fullscreen and close-window buttons were removed because window controls
+  belong to the native titlebar and were duplicate chrome inside the window.
+
+### Fixed
+- Native titlebar, drag-to-move, minimize/maximize and edge resize on GNOME
+  Wayland: Prompt now opens its window through XWayland when GNOME's Wayland
+  compositor exposes no `zxdg_decoration_manager_v1`, while shells spawned in
+  Prompt keep the original `WAYLAND_DISPLAY` through the PTY environment overlay.
+
 ## [0.2.1] - 2027-01-01
 
 ### Added
