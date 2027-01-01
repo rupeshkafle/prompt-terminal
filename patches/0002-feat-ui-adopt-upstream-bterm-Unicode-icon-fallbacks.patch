@@ -1,0 +1,94 @@
+From 33595412fd3882b5efbc1311b794c417e2966cdc Mon Sep 17 00:00:00 2001
+From: Rupesh Kafle <rupeshkafle@gmail.com>
+Date: Fri, 1 Jan 2027 11:56:39 +1100
+Subject: [PATCH 2/3] feat(ui): adopt upstream bterm Unicode icon fallbacks
+
+---
+ chrome.blood       | 52 +++++++++++++++++++++++-----------------------
+ chrome_tests.blood |  2 +-
+ 2 files changed, 27 insertions(+), 27 deletions(-)
+
+diff --git a/chrome.blood b/chrome.blood
+index 54c3e77..ecd6e0b 100644
+--- a/chrome.blood
++++ b/chrome.blood
+@@ -885,37 +885,37 @@ priv fn ch_symbol(
+         // Keep icon-only actions legible on hosts without a symbols atlas.
+         let glyph: str = match symbol {
+             "plus" | "plus.square.on.square" | "plus.rectangle.on.rectangle" => "+",
+-            "gearshape" => "S",
+-            "xmark" | "xmark.square" | "xmark.rectangle" => "x",
+-            "magnifyingglass" => "Find",
+-            "arrow.clockwise" => "R",
+-            "checkmark.circle.fill" | "checkmark" => "OK",
++            "gearshape" => "⚙",
++            "xmark" | "xmark.square" | "xmark.rectangle" => "×",
++            "magnifyingglass" => "⌕",
++            "arrow.clockwise" => "↻",
++            "checkmark.circle.fill" | "checkmark" => "✓",
+             "exclamationmark.triangle.fill" => "!",
+             "info.circle.fill" => "i",
+-            "return" => "CR",
+-            "command" | "keyboard" => "...",
++            "return" => "↩",
++            "command" | "keyboard" => "⌘",
+             "textformat" | "textformat.size" | "textformat.size.larger" | "textformat.size.smaller" => "A",
+             "terminal" => ">",
+-            "doc.on.clipboard" => "Copy",
+-            "power" => "Q",
+-            "circle.lefthalf.filled" => "Half",
+-            "slider.horizontal.3" => "Set",
+-            "arrow.right" | "arrow.right.to.line" => ">",
+-            "arrow.left" | "arrow.left.to.line" => "<",
+-            "arrow.up" | "arrow.up.to.line" | "chevron.up" => "^",
+-            "arrow.down" | "arrow.down.to.line" | "chevron.down" => "v",
+-            "arrow.left.and.right" => "H",
+-            "arrow.up.and.down" => "V",
+-            "square.split.2x1" | "rectangle.split.2x1" => "][",
+-            "square.split.1x2" | "rectangle.split.1x2" => "||",
++            "doc.on.clipboard" => "▤",
++            "power" => "⏻",
++            "circle.lefthalf.filled" => "◐",
++            "slider.horizontal.3" => "≡",
++            "arrow.right" | "arrow.right.to.line" => "→",
++            "arrow.left" | "arrow.left.to.line" => "←",
++            "arrow.up" | "arrow.up.to.line" | "chevron.up" => "↑",
++            "arrow.down" | "arrow.down.to.line" | "chevron.down" => "↓",
++            "arrow.left.and.right" => "↔",
++            "arrow.up.and.down" => "↕",
++            "square.split.2x1" | "rectangle.split.2x1" => "◫",
++            "square.split.1x2" | "rectangle.split.1x2" => "⊟",
+             "equal.square" => "=",
+-            "doc.on.doc" | "rectangle.stack" => "Copy",
+-            "arrow.up.left.and.arrow.down.right" => "[]",
+-            "macwindow.badge.plus" => "Win",
+-            "trash" => "Del",
+-            "chevron.left" => "<",
+-            "chevron.right" => ">",
+-            _ => "?",
++            "doc.on.doc" | "rectangle.stack" => "▣",
++            "arrow.up.left.and.arrow.down.right" => "⤢",
++            "macwindow.badge.plus" => "⊞",
++            "trash" => "⌫",
++            "chevron.left" => "‹",
++            "chevron.right" => "›",
++            _ => "◇",
+         }
+         // Linux and Windows truncate single-line runs wider than boxes past 20 pt, so scale large
+         // fallback glyphs down to stay comfortably inside the box.
+diff --git a/chrome_tests.blood b/chrome_tests.blood
+index f28548e..ad681b5 100644
+--- a/chrome_tests.blood
++++ b/chrome_tests.blood
+@@ -768,7 +768,7 @@ test "tab strip overflow windows around the active tab with chevron buttons and
+     let (want_prev, want_next) = if std.os.target() is .MacOs | .Windows {
+         ("chevron.left", "chevron.right")
+     } else {
+-        ("<", ">")
++        ("‹", "›")
+     }
+     assert node_text_equals(scene, prev_id.child("button").child("ic"), want_prev)
+     assert node_text_equals(scene, next_id.child("button").child("ic"), want_next)
+-- 
+2.55.0
+
