@@ -1,7 +1,7 @@
 From 2a822b078efbce36538108f474ca6b0231645287 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 12:00:02 +1100
-Subject: [PATCH 5/5] chore(release): v0.2.0
+Subject: [PATCH 5/6] chore(release): v0.2.0
 
 ---
  CHANGELOG.md                                       | 2 +-
