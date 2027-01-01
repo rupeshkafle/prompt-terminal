@@ -11,7 +11,7 @@ permissions:
   attestations: write
 
 env:
-  BLOOD_TOOLCHAIN: 0.0.28
+  BLOOD_TOOLCHAIN: 0.0.29
 
 jobs:
   linux-packages:
@@ -54,8 +54,8 @@ jobs:
 
       - name: Select pinned Blood toolchain
         run: |
-          blood toolchain install 0.0.28
-          blood toolchain default 0.0.28
+          blood toolchain install 0.0.29
+          blood toolchain default 0.0.29
           blood --version
 
       - name: Install wgpu-native v29

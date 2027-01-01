@@ -13,7 +13,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     env:
-      BLOOD_TOOLCHAIN: 0.0.28
+      BLOOD_TOOLCHAIN: 0.0.29
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,8 +44,8 @@ jobs:
 
       - name: Select pinned Blood toolchain
         run: |
-          blood toolchain install 0.0.28
-          blood toolchain default 0.0.28
+          blood toolchain install 0.0.29
+          blood toolchain default 0.0.29
           blood --version
 
       - name: Install wgpu-native v29

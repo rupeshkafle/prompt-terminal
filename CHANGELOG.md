@@ -6,6 +6,11 @@ All notable changes to Prompt are documented here.
 
 ### Added
 
+- Fork model: app sources track upstream bterm imports (see `UPSTREAM.md`),
+  rebased onto **bterm / Blood toolchain 0.0.29** — upstream Wayland fixes
+  restore real GNOME/KDE server-side decorations (titlebar drag-to-move,
+  edge resize, native close/minimize/maximize) and stop mutter's
+  "buggy client" configure/ack workaround.
 - Phase 1 native terminal prototype written in Blood.
 - Local PTY session launch and shell rendering through `ui.terminal`.
 - CLI options for demo, remote PTY, commands, directory, config path, theme overrides, grid size, screenshots, version, and help.

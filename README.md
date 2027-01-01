@@ -48,21 +48,25 @@ The UI is based on the official Blood `bterm` reference application and adapted 
 
 ## UI controls
 
-Prompt shows a visible top chrome bar in normal and quick windows. The bar contains the tab/title area and a compact action capsule:
+Prompt uses the native window frame provided by the compositor (GNOME/KDE title
+bar with close, minimize, maximize, drag-to-move and edge-resize) plus a
+visible in-app chrome bar containing the tab/title area and a compact action
+capsule:
 
 - `+` — New Tab
-- `...` — Command Menu
-- `[]` — toggle Fullscreen
+- `⌘` — Command Menu
+- `⤢` — toggle Fullscreen
 
-Double-click the titlebar/tab bar to toggle fullscreen.
+Double-click the in-app titlebar/tab bar to toggle fullscreen; double-clicking
+the native title bar maximizes via the compositor.
 
 At window widths below 520 pt, the capsule collapses to the command menu. Settings, tabs, splits, themes, find, clipboard actions, and workflow commands live in the command menu.
 
-The Linux fallback icons deliberately use ASCII/text labels (`+`, `...`, `[]`) instead of SF Symbols or uncommon Unicode glyphs. This avoids missing-glyph boxes when Fedora font packages do not contain symbol glyphs. See `docs/ui-ux-design.md` for the full UI/UX plan.
+On Linux the action glyphs use upstream bterm's Unicode symbol fallbacks (`+ ⌘ ⚙ × ⤢ ‹ › …`), which render with the standard text fonts; on macOS/Windows the real SF Symbols atlas is used. See `docs/ui-ux-design.md` for the full UI/UX plan.
 
 On macOS the system menu bar can carry native application/window actions; Prompt also keeps the same in-window command menu and titlebar actions.
 
-Native XDG maximize/minimize is not exposed through Blood's public window API yet. The current fullscreen control is the reliable cross-backend behavior. Native maximize/minimize buttons should be added once the window host reports and controls those states.
+Native XDG maximize/minimize is not exposed through Blood's public window API yet — those buttons work through the compositor's own title bar. The in-app fullscreen control is the reliable cross-backend behavior.
 
 ## Features
 
