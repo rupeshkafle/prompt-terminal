@@ -768,7 +768,7 @@ test "tab strip overflow windows around the active tab with chevron buttons and 
     let (want_prev, want_next) = if std.os.target() is .MacOs | .Windows {
         ("chevron.left", "chevron.right")
     } else {
-        ("<", ">")
+        ("‹", "›")
     }
     assert node_text_equals(scene, prev_id.child("button").child("ic"), want_prev)
     assert node_text_equals(scene, next_id.child("button").child("ic"), want_next)
