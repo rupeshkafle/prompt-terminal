@@ -1,0 +1,74 @@
+From 2a822b078efbce36538108f474ca6b0231645287 Mon Sep 17 00:00:00 2001
+From: Rupesh Kafle <rupeshkafle@gmail.com>
+Date: Fri, 1 Jan 2027 12:00:02 +1100
+Subject: [PATCH 5/5] chore(release): v0.2.0
+
+---
+ CHANGELOG.md                                       | 2 +-
+ args.blood                                         | 4 ++--
+ package.blood                                      | 2 +-
+ packaging/linux/com.rupeshkafle.Prompt.appdata.xml | 7 +++++++
+ 4 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 5b51719..1f6f41f 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,7 +2,7 @@
+ 
+ All notable changes to Prompt are documented here.
+ 
+-## Unreleased
++## [0.2.0] - 2027-01-01
+ 
+ ### Added
+ 
+diff --git a/args.blood b/args.blood
+index e4f1363..505707d 100644
+--- a/args.blood
++++ b/args.blood
+@@ -3,8 +3,8 @@
+ /// the GUI host loop.
+ namespace prompt
+ 
+-priv const VERSION_TRIPLE: str = "0.1.0"
+-priv const VERSION: str = "prompt 0.1.0"
++priv const VERSION_TRIPLE: str = "0.2.0"
++priv const VERSION: str = "prompt 0.2.0"
+ 
+ priv const dm_DEFAULT_COLS: u64 = 100u64
+ priv const dm_DEFAULT_ROWS: u64 = 30u64
+diff --git a/package.blood b/package.blood
+index c853507..8b2a7c0 100644
+--- a/package.blood
++++ b/package.blood
+@@ -2,7 +2,7 @@
+ /// `pkg/ui/terminal` in a native `pkg/ui` window with `pkg/ui/desktop` link opening.
+ Package {
+     name: "prompt"
+-    version: "0.1.0"
++    version: "0.2.0"
+     src: "."
+     entry: "prompt.main"
+     windows: Windows {
+diff --git a/packaging/linux/com.rupeshkafle.Prompt.appdata.xml b/packaging/linux/com.rupeshkafle.Prompt.appdata.xml
+index 41e4676..adefd4e 100644
+--- a/packaging/linux/com.rupeshkafle.Prompt.appdata.xml
++++ b/packaging/linux/com.rupeshkafle.Prompt.appdata.xml
+@@ -34,6 +34,13 @@
+     </screenshot>
+   </screenshots>
+   <releases>
++    <release version="0.2.0" date="2027-01-01">
++      <description>
++        <p>Rebased on bterm/Blood 0.0.29: native window decorations now support
++        move, resize, and close; real icon glyphs; fullscreen button and
++        double-click toggle.</p>
++      </description>
++    </release>
+     <release version="0.1.0" date="2027-01-01">
+       <description>
+         <p>First packaged Linux release with RPM, DEB, AppImage, and signed release automation.</p>
+-- 
+2.55.0
+
