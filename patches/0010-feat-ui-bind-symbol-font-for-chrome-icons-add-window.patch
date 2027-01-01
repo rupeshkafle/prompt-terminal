@@ -1,0 +1,321 @@
+From 73e3134f38f2dbd049efd175958feb06aa990e74 Mon Sep 17 00:00:00 2001
+From: Rupesh Kafle <rupeshkafle@gmail.com>
+Date: Fri, 1 Jan 2027 13:03:36 +1100
+Subject: [PATCH 10/10] feat(ui): bind symbol font for chrome icons; add window
+ close button
+
+- Register Symbola/Adwaita Mono/Noto Sans Symbols2 on a user face slot and
+  render the Linux icon fallbacks with it (fixes tofu boxes when the UI
+  fallback font lacks symbol coverage)
+- Bar action capsule gains a Close Window button (xmark) wired to the
+  existing confirm-close flow; compact widths keep a single command button
+- chrome_tests cover the close button and widened action cluster
+---
+ chrome.blood       | 54 ++++++++++++++++++++++++++--------------------
+ chrome_tests.blood |  8 ++++++-
+ main.blood         | 12 +++++++++++
+ 3 files changed, 50 insertions(+), 24 deletions(-)
+
+diff --git a/chrome.blood b/chrome.blood
+index ecd6e0b..8243e14 100644
+--- a/chrome.blood
++++ b/chrome.blood
+@@ -171,6 +171,7 @@ priv enum BtMsg {
+     SelectTab(u64),
+     CloseTab(u64),
+     NewTab,
++    CloseWindow,
+     OpenSettings,
+     OpenPalette,
+     CloseOverlay,
+@@ -253,6 +254,7 @@ priv struct BtWinModel {
+     bell_flash: bool,
+     native_title: str,
+     is_fullscreen: bool = false,
++    icon_face: u8 = ui.FACE_MEDIUM,
+     dirty: bool,
+     pending_msgs: Vec<BtMsg>,
+     /// Trailing width in logical points reserved for host-drawn Windows 11 caption buttons (`0.0` elsewhere).
+@@ -267,6 +269,8 @@ priv struct ChPalette {
+     focused: bool,
+     /// The desktop shows through the window, so bar surfaces drop part of their fill.
+     priv translucent: bool = false,
++    /// Face slot carrying the icon glyph table (symbol font), resolved per window.
++    priv icon_face: u8 = ui.FACE_MEDIUM,
+ }
+ 
+ /// Returns the index of `id` in `panes`, or `.None` when absent.
+@@ -876,6 +880,7 @@ priv fn ch_symbol(
+     ink: ui.Color,
+     overlay: bool = true,
+     hover: Option<ui.Color> = .None,
++    icon_face: u8 = ui.FACE_MEDIUM,
+ ) {
+     if std.os.target() is .MacOs | .Windows {
+         v.icon_styled("ic", symbol, ui.Size { w: box_pt, h: box_pt }, ui.IconSpec {
+@@ -921,7 +926,7 @@ priv fn ch_symbol(
+         // fallback glyphs down to stay comfortably inside the box.
+         let fallback_size = if box_pt > 20.0 { std.f32.min(pt_size, box_pt * 0.64) } else { pt_size }
+         v.text_box("ic", glyph, .Fixed { pt: box_pt }, .Fixed { pt: box_pt }, v.style(ui.Style {
+-            font: ui.Font.aligned(fallback_size, ui.FACE_MEDIUM, .Center),
++            font: ui.Font.aligned(fallback_size, icon_face, .Center),
+             color: .Some(ink), hover_color: hover, inherit_hover: true, text_trim: .Cap,
+         }))
+     }
+@@ -1027,6 +1032,7 @@ priv fn ch_bar_button(
+     symbol_pt: f32,
+     ground: ui.Color,
+     ink: ui.Color,
++    icon_face: u8 = ui.FACE_MEDIUM,
+ ) {
+     let id = v.scope_id().child(key)
+     v.row(key, ui.Box {
+@@ -1035,7 +1041,7 @@ priv fn ch_bar_button(
+     }) { mut v =>
+         v.on_click(move msg)
+         v.describe_label(label)
+-        ch_symbol(mut v, icon, size - 6.0, symbol_pt, ink, false, .Some(ch_ink(pal)))
++        ch_symbol(mut v, icon, size - 6.0, symbol_pt, ink, false, .Some(ch_ink(pal)), icon_face)
+     }
+ }
+ 
+@@ -1062,7 +1068,7 @@ priv fn bar_metrics(m: BtWinModel) -> BarMetrics {
+     let action_count: u64 = if !width_known(m) || compact {
+         1u64
+     } else {
+-        3u64
++        4u64
+     }
+     let buttons: f32 = action_count.to_f32()
+     let left_padding = if !right_cap && m.top_inset > 0.0 && !m.is_quick {
+@@ -1120,13 +1126,14 @@ priv fn ch_draw_bar_actions(mut v: ui.View<BtMsg>, pal: ChPalette, bar: BarMetri
+             border: .Some(bar_track_border(pal, tone)), border_w: HAIRLINE_PT,
+         }),
+     }) { mut v =>
+-        if bar.action_count >= 3u64 {
+-            ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink)
++        if bar.action_count >= 4u64 {
++            ch_bar_button(mut v, "new_tab", pal, "plus", "New Tab", .NewTab, size, 12.5, face, ink, pal.icon_face)
+         }
+-        ch_bar_button(mut v, "command_palette", pal, "command", "Open Command Menu", .OpenPalette, size, 12.5, face, ink)
+-        if bar.action_count >= 3u64 {
++        ch_bar_button(mut v, "command_palette", pal, "command", "Open Command Menu", .OpenPalette, size, 12.5, face, ink, pal.icon_face)
++        if bar.action_count >= 4u64 {
+             let win_label: str = if is_fullscreen { "Exit Fullscreen" } else { "Fullscreen" }
+-            ch_bar_button(mut v, "toggle_fullscreen", pal, "arrow.up.left.and.arrow.down.right", win_label, .ToggleFullscreenWindow, size, 11.5, face, ink)
++            ch_bar_button(mut v, "toggle_fullscreen", pal, "arrow.up.left.and.arrow.down.right", win_label, .ToggleFullscreenWindow, size, 11.5, face, ink, pal.icon_face)
++            ch_bar_button(mut v, "close_window", pal, "xmark", "Close Window", .CloseWindow, size, 12.0, face, ink, pal.icon_face)
+         }
+     }
+ }
+@@ -1361,7 +1368,7 @@ priv fn draw_tab_overflow_button(
+         h: .Fixed { pt: TAB_OVERFLOW_BUTTON_PT },
+     }) { v =>
+         ch_bar_button(mut v, "button", pal, icon, label, .SelectTab(target_tab), TAB_OVERFLOW_BUTTON_PT, 10.0,
+-            bar_ground(pal, 0.72), bar_ink(pal))
++            bar_ground(pal, 0.72), bar_ink(pal), pal.icon_face)
+         if badge is .Unread {
+             v.row("unread_slot", ui.Box {
+                 w: .Fill, h: .Fill, justify: .End, align: .Start,
+@@ -1489,7 +1496,7 @@ priv fn bt_draw_tab_strip(m: BtWinModel, pal: ChPalette, bar: BarMetrics, mut v:
+                         // Leading close button matches native macOS tabs; quiet on active, crisp on hover.
+                         let close_ink = if is_hovered { ch_quiet(pal) } else { ch_muted(pal) }
+                         ch_bar_button(mut v, "tab_close", pal, "xmark", "Close Tab", .CloseTab(i), TAB_ACCESSORY_PT, 8.5,
+-                            hover_fill, close_ink)
++                            hover_fill, close_ink, pal.icon_face)
+                     } else {
+                         v.row("tab_unread", ui.Box {
+                             w: .Fixed { pt: TAB_ACCESSORY_PT }, h: .Fixed { pt: TAB_ACCESSORY_PT },
+@@ -1509,7 +1516,7 @@ priv fn bt_draw_tab_strip(m: BtWinModel, pal: ChPalette, bar: BarMetrics, mut v:
+                         // Trailing close button matches native Windows tabs while keeping labels centered.
+                         let close_ink = if is_hovered { ch_quiet(pal) } else { ch_muted(pal) }
+                         ch_bar_button(mut v, "tab_close", pal, "xmark", "Close Tab", .CloseTab(i), TAB_ACCESSORY_PT, 8.5,
+-                            hover_fill, close_ink)
++                            hover_fill, close_ink, pal.icon_face)
+                     } else {
+                         // Mirror the leading accessory slot so every tab title stays optically centered.
+                         v.spacer("tab_balance", .Fixed { pt: TAB_ACCESSORY_PT }, .Fixed { pt: 1.0 })
+@@ -1648,7 +1655,7 @@ priv fn bt_draw_workspace(
+                         style: v.style(ui.Style { corners: .Capsule, ..chip_style(pal) }),
+                     }) { mut v =>
+                         v.decorative()
+-                        ch_symbol(mut v, "arrow.up.left.and.arrow.down.right", 12.0, 10.0, ch_quiet(pal))
++                        ch_symbol(mut v, "arrow.up.left.and.arrow.down.right", 12.0, 10.0, ch_quiet(pal), true, .None, pal.icon_face)
+                         v.text("lbl", "Zoomed", ch_text_style(mut v, ch_quiet(pal), 11.0, ui.FACE_MEDIUM))
+                     }
+                 }
+@@ -1694,7 +1701,7 @@ priv fn ch_draw_toast_pill(
+         w: .Hug, max_w: width, min_h: 32.0, gap: 7.0, align: .Center,
+         pad: ui.Insets.xy(12.0, 6.0), style: v.style(chip_style(pal)),
+     }) { mut v =>
+-        ch_symbol(mut v, symbol, 14.0, 12.5, ink)
++        ch_symbol(mut v, symbol, 14.0, 12.5, ink, true, .None, pal.icon_face)
+         v.text("msg", text, v.style(ui.Style {
+             color: .Some(ch_ink(pal)), font: ui.Font.sized(12.0, ui.FACE_MEDIUM),
+         }))
+@@ -2002,7 +2009,7 @@ priv fn ch_palette_row(
+             v.text_box("title", BT_THEME_NAMES[theme_index], .Fill, .Hug, title_style)
+             if theme == m.theme {
+                 v.row("current", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+-                    ch_symbol(mut v, "checkmark", 12.0, 10.0, ch_accent(pal, 1.0))
++                    ch_symbol(mut v, "checkmark", 12.0, 10.0, ch_accent(pal, 1.0), true, .None, pal.icon_face)
+                     v.text("state", "Current", ch_text_style(mut v, meta_ink, 11.0, ui.FACE_MEDIUM))
+                 }
+             } else if width >= 360.0 {
+@@ -2012,7 +2019,7 @@ priv fn ch_palette_row(
+         } else {
+             v.row("lead", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center }) { mut v =>
+                 v.decorative()
+-                ch_symbol(mut v, ch_command_symbol(entry.action), 18.0, 13.5, if selected { ch_ink(pal) } else { ch_muted(pal) })
++                ch_symbol(mut v, ch_command_symbol(entry.action), 18.0, 13.5, if selected { ch_ink(pal) } else { ch_muted(pal) }, true, .None, pal.icon_face)
+             }
+             v.text_box("title", entry.title, .Fill, .Hug, title_style)
+             if names_category {
+@@ -2034,7 +2041,7 @@ priv fn ch_palette_search(mut v: ui.View<BtMsg>, pal: ChPalette, query: str, car
+     }) { mut v =>
+         v.row("lead", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center }) { mut v =>
+             v.decorative()
+-            ch_symbol(mut v, "magnifyingglass", 18.0, 15.0, ch_muted(pal))
++            ch_symbol(mut v, "magnifyingglass", 18.0, 15.0, ch_muted(pal), true, .None, pal.icon_face)
+         }
+         let caret = ui.Box {
+             w: .Fixed { pt: 1.5 }, h: .Fixed { pt: 19.0 },
+@@ -2496,7 +2503,7 @@ priv fn draw_pick_row(
+             mut v, ch_ink(pal), 12.5, if selected { ui.FACE_MEDIUM } else { ui.FACE_REGULAR },
+         ))
+         if selected {
+-            ch_symbol(mut v, "checkmark", 14.0, 10.5, ch_accent(pal, 1.0))
++            ch_symbol(mut v, "checkmark", 14.0, 10.5, ch_accent(pal, 1.0), true, .None, pal.icon_face)
+         }
+     }
+ }
+@@ -3094,7 +3101,7 @@ priv fn draw_settings_close(mut v: ui.View<BtMsg>, pal: ChPalette, base: ui.Colo
+     }) { mut v =>
+         v.on_click(.CloseOverlay)
+         v.describe_label("Close Settings")
+-        ch_symbol(mut v, "xmark", 14.0, 10.5, ch_muted(pal), true, .Some(ch_ink(pal)))
++        ch_symbol(mut v, "xmark", 14.0, 10.5, ch_muted(pal), true, .Some(ch_ink(pal)), pal.icon_face)
+     }
+ }
+ 
+@@ -3117,7 +3124,7 @@ priv fn draw_settings_tab(
+         v.on_click(BtMsg.SettingsTab(tab))
+         v.describe(ch_selection(selected), "")
+         v.describe_label(title)
+-        ch_symbol(mut v, ch_nav_symbol(tab), 20.0, 16.0, icon_ink, true, .Some(if selected { icon_ink } else { ch_ink(pal) }))
++        ch_symbol(mut v, ch_nav_symbol(tab), 20.0, 16.0, icon_ink, true, .Some(if selected { icon_ink } else { ch_ink(pal) }), pal.icon_face)
+         if !header.compact {
+             v.text("label", title, v.style(ui.Style {
+                 color: .Some(ink), hover_color: .Some(ch_ink(pal)), inherit_hover: true,
+@@ -3143,7 +3150,7 @@ priv fn draw_config_warnings(m: BtWinModel, pal: ChPalette, slot: WarnSlot, mut
+                     bg: .Some(ch_tone_wash(pal, .Warning)), corners: .Capsule,
+                 }),
+             }) { mut v =>
+-                ch_symbol(mut v, "exclamationmark.triangle.fill", 12.0, 10.0, ink)
++                ch_symbol(mut v, "exclamationmark.triangle.fill", 12.0, 10.0, ink, true, .None, pal.icon_face)
+                 v.text("label", label, ch_text_style(mut v, ink, 11.0, ui.FACE_MEDIUM))
+             }
+         }
+@@ -3157,7 +3164,7 @@ priv fn draw_config_warnings(m: BtWinModel, pal: ChPalette, slot: WarnSlot, mut
+                 } else {
+                     v.row("symbol", ui.Box.hug()) { mut v =>
+                         v.describe_label(label)
+-                        ch_symbol(mut v, "exclamationmark.triangle.fill", 16.0, 13.0, ink)
++                        ch_symbol(mut v, "exclamationmark.triangle.fill", 16.0, 13.0, ink, true, .None, pal.icon_face)
+                     }
+                 }
+             }
+@@ -3227,7 +3234,7 @@ priv fn ch_settings_sidebar(pal: ChPalette, current: BtSettingsTab, mut v: ui.Vi
+                     v.describe(ch_selection(selected), "")
+                     v.describe_label(title)
+                     ch_symbol(mut v, ch_nav_symbol(tab), 18.0, 14.0, icon_ink, true,
+-                        .Some(if selected { icon_ink } else { ch_ink(pal) }))
++                        .Some(if selected { icon_ink } else { ch_ink(pal) }), pal.icon_face)
+                     v.text("label", title, v.style(ui.Style {
+                         color: .Some(label_ink), hover_color: .Some(ch_ink(pal)), inherit_hover: true,
+                         font: ui.Font.sized(13.0, if selected { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }),
+@@ -3258,7 +3265,7 @@ priv fn ch_settings_error(mut v: ui.View<BtMsg>, pal: ChPalette, error: str) {
+             border_w: HAIRLINE_PT,
+         }),
+     }) { mut v =>
+-        ch_symbol(mut v, "exclamationmark.triangle.fill", 16.0, 13.5, ch_tone_ink(pal, .Error))
++        ch_symbol(mut v, "exclamationmark.triangle.fill", 16.0, 13.5, ch_tone_ink(pal, .Error), true, .None, pal.icon_face)
+         v.text_box("message", text, .Fill, .Hug, v.style(ui.Style {
+             color: .Some(ch_ink(pal)), font: ui.Font.sized(12.0, ui.FACE_REGULAR),
+         }))
+@@ -3513,6 +3520,7 @@ priv fn bt_draw_window(m: BtWinModel, mut v: ui.View<BtMsg>) {
+         is_dark: m.is_dark,
+         focused: m.is_focused,
+         translucent: bt_effective_bg_alpha(m.cfg) < 1.0,
++        icon_face: m.icon_face,
+     }
+     let bar_h: f32 = bt_chrome_bar_height(m)
+     let avail_w: f32 = if std.f32.is_finite(m.win_w) && m.win_w > 0.0 { m.win_w } else { 0.0 }
+diff --git a/chrome_tests.blood b/chrome_tests.blood
+index ad681b5..1033b8b 100644
+--- a/chrome_tests.blood
++++ b/chrome_tests.blood
+@@ -821,9 +821,10 @@ test "command palette button shows once in a wide bar and hides below the compac
+         assert count_buttons(scene, "New Tab") == (if wide { 1u64 } else { 0u64 })
+         assert count_buttons(scene, "Open Command Menu") == 1
+         assert count_buttons(scene, "Fullscreen") == (if wide { 1u64 } else { 0u64 })
++        assert count_buttons(scene, "Close Window") == (if wide { 1u64 } else { 0u64 })
+ 
+         let .Some(actions) = scene.rect_of(actions_id) else { assert false; return }
+-        assert actions.w == (if wide { 96.0 } else { 32.0 })
++        assert actions.w == (if wide { 128.0 } else { 32.0 })
+         assert actions.x + actions.w == m.win_w - CH_BAR_PAD_PT
+         let button = scene.rect_of(actions_id.child("command_palette"))
+         if !wide {
+@@ -851,6 +852,11 @@ test "wide chrome exposes a fullscreen action button" {
+     click_center(mut scene, mut m, fullscreen)
+     assert m.pending_msgs.len() == 1
+     assert m.pending_msgs[0] == .ToggleFullscreenWindow
++    let .Some(close) = scene.rect_of(actions_id.child("close_window")) else { assert false; return }
++    m.pending_msgs.clear()
++    click_center(mut scene, mut m, close)
++    assert m.pending_msgs.len() == 1
++    assert m.pending_msgs[0] == .CloseWindow
+ }
+ 
+ test "a bar too narrow for its title drops it and keeps the actions on screen" {
+diff --git a/main.blood b/main.blood
+index 2712f99..b0687aa 100644
+--- a/main.blood
++++ b/main.blood
+@@ -461,6 +461,16 @@ priv fn dm_try_bind_bold_italic(mut sh: ui.Window) -> u8 needs { ui.WindowHost }
+     ui.FACE_MONO
+ }
+ 
++/// Binds a symbol-capable face for the chrome icon table so the Unicode fallbacks render on
++/// systems whose UI fallback font lacks them (e.g. Noto Sans-only Fedora installs).
++priv fn bt_icon_face(mut sh: ui.Window) -> u8 needs { ui.WindowHost } {
++    let slot: u8 = ui.FACE_USER + 4u8
++    if sh.font(slot, "Symbola", 0u8) { return slot }
++    if sh.font(slot, "Adwaita Mono", 0u8) { return slot }
++    if sh.font(slot, "Noto Sans Symbols2", 0u8) { return slot }
++    ui.FACE_MEDIUM
++}
++
+ priv fn dm_read_ime(sh: ui.Window, ev: ui.engine.HostEvent) -> str needs { ui.WindowHost } {
+     if (ev.kind != ui.engine.EV_PREEDIT && ev.kind != ui.engine.EV_COMMIT) || !sh.has_cap(ui.CAP_IME) {
+         return ""
+@@ -3506,6 +3516,7 @@ priv fn bt_open_window_result(
+     let model: BtWinModel = BtWinModel {
+         win_id,
+         is_quick,
++        icon_face: bt_icon_face(mut sh),
+         is_focused: !is_quick,
+         win_w,
+         win_h,
+@@ -5042,6 +5053,7 @@ priv fn bt_handle_msg(
+         }
+         .ReloadConfig => bt_reload_config(mut app, win_id, mux, now_ns, true),
+         .ToggleFullscreenWindow => bt_toggle_fullscreen_window(mut app, win_id, mux, now_ns),
++        .CloseWindow => bt_request_close_window(mut app, win_id, mux),
+         .PalettePick(row_idx) => {
+             let picked: Option<(BtAction, Option<u64>)> = if bt_find_win_idx(app.wins.view_of(), win_id) is .Some(wi) {
+                 if row_idx < app.wins[wi].model.palette_filtered.len() {
+-- 
+2.55.0
+

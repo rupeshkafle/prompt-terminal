@@ -1,7 +1,7 @@
 From 7ae9d566a7af98ac4a45d57b46a183a3f15d9d95 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 12:00:19 +1100
-Subject: [PATCH 7/8] docs: restore complete fork patch series
+Subject: [PATCH 07/10] docs: restore complete fork patch series
 
 ---
  ...chrome-fullscreen-workflows-on-bterm.patch |   693 +

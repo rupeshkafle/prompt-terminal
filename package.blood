@@ -2,7 +2,7 @@
 /// `pkg/ui/terminal` in a native `pkg/ui` window with `pkg/ui/desktop` link opening.
 Package {
     name: "prompt"
-    version: "0.2.0"
+    version: "0.2.1"
     src: "."
     entry: "prompt.main"
     windows: Windows {

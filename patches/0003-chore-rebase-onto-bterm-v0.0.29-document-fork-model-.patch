@@ -1,7 +1,7 @@
 From 4ef8275000f95e8c1016fe54cff4cafeb89e5561 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 11:56:39 +1100
-Subject: [PATCH 3/8] chore: rebase onto bterm v0.0.29, document fork model,
+Subject: [PATCH 03/10] chore: rebase onto bterm v0.0.29, document fork model,
  bump CI pins
 
 ---

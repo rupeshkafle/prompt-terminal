@@ -2,6 +2,15 @@
 
 All notable changes to Prompt are documented here.
 
+## [0.2.1] - 2027-01-01
+
+### Added
+- Chrome icon rendering now binds a symbol-capable font (Symbola, Adwaita Mono,
+  or Noto Sans Symbols2) so the action icons stop showing as empty boxes on
+  systems whose UI fallback font lacks symbol coverage.
+- Close Window button (`×`) in the bar action capsule, wired to the existing
+  confirm-close flow.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

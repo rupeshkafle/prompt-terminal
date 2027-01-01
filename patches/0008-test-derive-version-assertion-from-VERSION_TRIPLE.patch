@@ -1,7 +1,7 @@
 From 114790f937a57f0bd87ee18606b4a437757e25e7 Mon Sep 17 00:00:00 2001
 From: Rupesh Kafle <rupeshkafle@gmail.com>
 Date: Fri, 1 Jan 2027 12:02:49 +1100
-Subject: [PATCH 8/8] test: derive version assertion from VERSION_TRIPLE
+Subject: [PATCH 08/10] test: derive version assertion from VERSION_TRIPLE
 
 ---
  args_tests.blood | 2 +-
