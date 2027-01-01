@@ -34,6 +34,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.0" date="2027-01-01">
+      <description>
+        <p>Rebased on bterm/Blood 0.0.29: native window decorations now support
+        move, resize, and close; real icon glyphs; fullscreen button and
+        double-click toggle.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2027-01-01">
       <description>
         <p>First packaged Linux release with RPM, DEB, AppImage, and signed release automation.</p>

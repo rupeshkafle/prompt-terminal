@@ -3,8 +3,8 @@
 /// the GUI host loop.
 namespace prompt
 
-priv const VERSION_TRIPLE: str = "0.1.0"
-priv const VERSION: str = "prompt 0.1.0"
+priv const VERSION_TRIPLE: str = "0.2.0"
+priv const VERSION: str = "prompt 0.2.0"
 
 priv const dm_DEFAULT_COLS: u64 = 100u64
 priv const dm_DEFAULT_ROWS: u64 = 30u64
