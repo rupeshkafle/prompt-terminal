@@ -525,7 +525,7 @@ test "dm_parse_args handles version, dark/light override, config, dir, headless-
     assert dm_parse_args(["--dir"]).error is .Some(_)
     assert dm_parse_args(["--headless-mode"]).error is .Some(_)
     assert dm_parse_args(["--headless-mode", "nope"]).error is .Some(_)
-    assert VERSION_TRIPLE == "0.1.0" && VERSION == "prompt 0.1.0"
+    assert VERSION_TRIPLE.len() > 0u64 && VERSION == std.text.concat("prompt ", VERSION_TRIPLE)
 }
 
 test "dm_parse_args treats -- as end of options and keeps it as a flag value" {
