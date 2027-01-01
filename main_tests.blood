@@ -1357,6 +1357,7 @@ priv fn dmtm_bt_app() -> Option<BtApp> needs { ui.WindowHost } {
         cfg: cfg_default(),
         cfg_store: bt_empty_config_store(""),
         keymap: move keymap,
+        workflows: Vec.new<BtWorkflow>(),
         wins: Vec.new<BtWin>(),
         hotkey_raw: "",
         inline_locals: Vec.new<BtInlineLocal>(),

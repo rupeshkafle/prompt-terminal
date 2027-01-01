@@ -44,6 +44,7 @@ priv enum BtAction {
     JumpNextPrompt,
     ClearScrollback,
     SendText(u64),
+    RunWorkflow(u64),
 }
 
 /// Normalized key chord: `key` is a lowercase ASCII letter (`'a'..'z'`), digit (`'0'..'9'`),
@@ -615,7 +616,8 @@ priv fn km_action_allows_repeat(action: BtAction) -> bool {
         | .Paste
         | .ReloadConfig
         | .ClearScrollback
-        | .SendText(_) => false,
+        | .SendText(_)
+        | .RunWorkflow(_) => false,
     }
 }
 
